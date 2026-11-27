@@ -6,7 +6,7 @@ import { createServer, request } from 'node:http'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { startMockSuite } from '../output/final/mock_suite.mjs'
+import { startMockSuite } from './fixtures/mock_suite.mjs'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 const installer = process.argv[2] ? path.resolve(process.argv[2]) : null

@@ -8,7 +8,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { makeSolidPng, startMockSuite } from '../output/final/mock_suite.mjs'
+import { makeSolidPng, startMockSuite } from './fixtures/mock_suite.mjs'
 
 const [serial, apk, expectedSha, reportPath] = process.argv.slice(2)
 const probeExportOnly = process.env.PC_AQA_PROBE_EXPORT_ONLY === '1'

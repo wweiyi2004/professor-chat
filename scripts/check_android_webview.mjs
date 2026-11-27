@@ -6,7 +6,7 @@ import { createServer } from 'node:http'
 import path from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { unzipSync } from 'fflate'
-import { startMockSuite } from '../output/final/mock_suite.mjs'
+import { startMockSuite } from './fixtures/mock_suite.mjs'
 
 const [serial, apk, expected, reportFile] = process.argv.slice(2)
 assert.match(serial ?? '', /^emulator-55\d{2}$/)
@@ -193,22 +193,33 @@ const freshChat = async () => {
 }
 const configureChat = async (endpoint) => {
   await settings('Models & API|模型与服务')
-  await evaluate(`document.querySelector('#api-base-url').focus()`)
-  await value('#api-base-url', endpoint)
-  await sleep(80)
+  await evaluate(`(() => {
+    const field = document.querySelector('#api-base-url');
+    field.scrollIntoView({ block: 'center' });
+    field.focus();
+    field.select();
+  })()`)
+  await cdp.request('Input.insertText', { text: endpoint })
+  await until('Model address field did not receive input', () =>
+    evaluate(`document.querySelector('#api-base-url').value === ${q(endpoint)}`))
   await evaluate(`document.querySelector('#api-base-url').blur()`)
   await until('Model endpoint was not committed', () =>
     evaluate(`localStorage.getItem('chat-demo:api-base-url') === ${q(endpoint)}`))
-  await until('Model key field unavailable', () => evaluate(`!!document.querySelector('[role=dialog] input[type=password]:not([id])')`))
-  await value('[role=dialog] input[type=password]:not([id])', mock.state.expectedChatKey)
+  const service = 'section[aria-label="Built-in DeepSeek service"], section[aria-label="内置 DeepSeek 服务"]'
+  const keyField = service.split(', ').map((selector) => `${selector} input[type=password]`).join(', ')
+  await until('Model key field unavailable', () => evaluate(`!!document.querySelector(${q(keyField)})`))
+  await value(keyField, mock.state.expectedChatKey)
   await sleep(80)
   await evaluate(`(() => {
-    const input = document.querySelector('[role=dialog] input[type=password]:not([id])');
+    const input = document.querySelector(${q(keyField)});
     input.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}))
   })()`)
   await until('Model credential was not saved in the native vault', () =>
     evaluate(`aqa.invoke('model_credential_status',{baseUrl:${q(endpoint)}})`).catch(() => false))
-  await click('^Messages', '[role=radio]')
+  if (await evaluate(`(localStorage.getItem('chat-demo:api-protocol') ?? 'messages') !== 'messages'`)) {
+    await click('API protocol|接口协议', '[role=dialog] button[aria-haspopup=listbox]')
+    await click('^DeepSeek Messages', '[role=option]')
+  }
   await closeAll()
 }
 const textArea = 'footer textarea[aria-label]'

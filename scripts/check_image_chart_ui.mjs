@@ -7,7 +7,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { rspack } from '@rspack/core'
 import { createConfig } from '../rspack.config.ts'
-import { makeSolidPng } from '../output/final/mock_suite.mjs'
+import { makeSolidPng } from './fixtures/mock_suite.mjs'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 const sandbox = await mkdtemp(join(tmpdir(), 'professor-chat-image-chart-'))

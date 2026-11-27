@@ -7,18 +7,19 @@ import { memo, useState } from 'react'
 import { IconRefreshOutline16, IconWarningOutline16 } from '../base/icons.js'
 import { describeReply } from '../../services/chat/describe.js'
 import { canContinueReply } from '../../services/chat/reply.js'
-import { illustrateReply, continueReply, getComposerOptions, regenerateReply, useChatStore } from '../../services/chat/store.js'
+import { illustrateReply, continueReply, getComposerOptions, getRerunOptions, regenerateReply, useChatStore } from '../../services/chat/store.js'
 import { stopReadAloud } from '../../services/speech/readAloud.js'
 import type { AssistantMessage as AssistantMessageType } from '../../services/chat/types.js'
 import { formatAssistantSourceReferences } from '../../services/project/export.js'
 import { modelConfigurationId, type ModelService } from '../../services/modelServices.js'
 import { listModelServices, useSettings } from '../../services/settings.js'
-import { ensureModelCredential, openSettings } from '../settings/settingsDialogState.js'
+import { ensureModelCredential, ensureTurnCredentials, openSettings } from '../settings/settingsDialogState.js'
 import { openMessageShare } from '../modals/workspaceModalsState.js'
 import { IconButton } from '../base/IconButton.js'
 import { Button } from '../base/Button.js'
 import { MascotAvatar } from '../brand/Mascot.js'
 import { Modal } from '../base/Modal.js'
+import { showToast } from '../base/toastState.js'
 import { Markdown } from '../markdown/Markdown.js'
 import { SiteThumbnails } from '../search/SiteLogo.js'
 import { toggleSearchPanel, useSearchPanel } from '../search/searchPanelState.js'
@@ -78,11 +79,9 @@ function RerunWithModel({
                 size="m"
                 variant="outlined"
                 disabled={disabled}
-                onClick={async () => {
+                onClick={() => {
                   setOpen(false)
-                  if (await ensureModelCredential(option.baseUrl, option.id)) {
-                    onSelect(option)
-                  }
+                  onSelect(option)
                 }}
               >
                 {option.label}
@@ -115,6 +114,21 @@ export const AssistantMessage = memo(function AssistantMessage({
   const t = useTranslate()
   const zh = useSettings((state) => state.locale === 'zh-CN')
   const projectId = useChatStore((state) => state.sessionCache[sessionId]?.projectId ?? null)
+  const hasOriginalAttachments = useChatStore((state) => {
+    const question = state.sessionCache[sessionId]?.messages.find((item) => item.id === message.parentId)
+    return question?.role === 'user' && question.files.length > 0
+  })
+  const rerun = async (options: ReturnType<typeof getComposerOptions> | undefined) => {
+    if (!options) { return }
+    if (hasOriginalAttachments && !options.service.capabilities.attachments) {
+      showToast(t('originalAttachmentsUnsupported'))
+      return
+    }
+    if (await ensureTurnCredentials(options)) {
+      stopReadAloud()
+      regenerateReply(sessionId, message.id, undefined, undefined, options)
+    }
+  }
   const view = useReplyView(message, streaming)
   const panelEntry = useSearchPanel((state) => state.entry)
   const notice = streaming ? null : describeReply(message)
@@ -260,20 +274,12 @@ export const AssistantMessage = memo(function AssistantMessage({
               tooltip={t('regenerate')}
               tooltipPlacement="bottom"
               disabled={busy || refused}
-              onClick={async () => {
-                const { service } = getComposerOptions(sessionId)
-                if (!await ensureModelCredential(service.baseUrl, service.id)) { return }
-                stopReadAloud()
-                regenerateReply(sessionId, message.id)
-              }}
+              onClick={() => void rerun(getComposerOptions(sessionId))}
             />
             <RerunWithModel
               message={message}
               disabled={busy || refused}
-              onSelect={(service) => {
-                stopReadAloud()
-                regenerateReply(sessionId, message.id, undefined, service.id)
-              }}
+              onSelect={(service) => void rerun(getRerunOptions(sessionId, service.id))}
             />
             </>}
           </div>

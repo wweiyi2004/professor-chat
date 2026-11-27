@@ -5,7 +5,7 @@ import { existsSync, mkdtempSync, readFileSync, rmdirSync, rmSync, writeFileSync
 import os from 'node:os'
 import path from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { makeSolidPng, startMockSuite } from '../output/final/mock_suite.mjs'
+import { makeSolidPng, startMockSuite } from './fixtures/mock_suite.mjs'
 
 const [serial, apk, reportPath, oldApk] = process.argv.slice(2)
 const notificationProbe = process.env.PC_QA_NOTIFICATION_PROBE

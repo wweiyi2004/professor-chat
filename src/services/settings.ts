@@ -230,7 +230,11 @@ export const useTurnChoices = create<{ choices: Map<string, TurnPreferences> }>(
 export const setTurnChoice = (scope: string, update: TurnPreferences) => {
   useTurnChoices.setState((state) => {
     const choices = new Map(state.choices)
-    choices.set(scope, { ...choices.get(scope), ...update })
+    const previous = choices.get(scope)
+    const changedModel = update.modelServiceId !== undefined && update.modelServiceId !== previous?.modelServiceId
+    // An explicit native thinking or search choice must not become a request to a different provider.
+    const retained = changedModel ? { imageGeneration: previous?.imageGeneration } : previous
+    choices.set(scope, { ...retained, ...update })
     return { choices }
   })
 }

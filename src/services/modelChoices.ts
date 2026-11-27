@@ -51,7 +51,7 @@ export function modelChoices(
       service.model === 'workbuddy-cloud'
     // Credential equality is established by the native vault. Models with unknown or distinct
     // credentials retain separate entries and historical IDs remain resolvable.
-    const key = JSON.stringify([service.baseUrl, identity?.account ?? service.id, service.model])
+    const key = JSON.stringify([service.baseUrl, identity?.account ?? service.id, service.model, service.protocol])
     const provider = providerName(service)
     const label = [
       provider,
@@ -62,12 +62,22 @@ export function modelChoices(
       unique.set(key, { service, label })
     }
   }
-  const groups = new Map<string, number>()
+  const protocolsByLabel = new Map<string, Set<ModelService['protocol']>>()
   for (const entry of unique.values()) {
+    const protocols = protocolsByLabel.get(entry.label) ?? new Set<ModelService['protocol']>()
+    protocols.add(entry.service.protocol)
+    protocolsByLabel.set(entry.label, protocols)
+  }
+  const entries = [...unique.values()].map(({ service, label }) => ({
+    service,
+    label: (protocolsByLabel.get(label)?.size ?? 0) > 1 ? `${label} · ${service.protocol}` : label,
+  }))
+  const groups = new Map<string, number>()
+  for (const entry of entries) {
     groups.set(entry.label, (groups.get(entry.label) ?? 0) + 1)
   }
   const seen = new Map<string, number>()
-  return [...unique.values()].map(({ service, label }) => {
+  return entries.map(({ service, label }) => {
     if ((groups.get(label) ?? 0) === 1) {
       return { ...service, label }
     }

@@ -1,6 +1,7 @@
 import { create } from 'zustand'
+import { DEFAULT_API_BASE_URL } from '../../services/api/config.js'
 import { modelProfileId } from '../../services/modelServices.js'
-import { isModelCredentialConfigured, useSettings } from '../../services/settings.js'
+import { isModelCredentialConfigured, useSettings, type resolveTurnOptions } from '../../services/settings.js'
 
 /** 设置中心 5 个分组，兼容旧 section 名称 */
 export type SettingsSection =
@@ -80,4 +81,9 @@ export const ensureModelCredential = async (baseUrl: string, serviceId?: string)
   openSettings('models')
   useSettingsDialog.setState({ credentialServiceId: serviceId ?? null, credentialBaseUrl: baseUrl })
   return false
+}
+
+export const ensureTurnCredentials = async ({ service, auxiliaryThinking, auxiliarySearch }: ReturnType<typeof resolveTurnOptions>) => {
+  if (!await ensureModelCredential(service.baseUrl, service.id)) { return false }
+  return !(auxiliaryThinking || auxiliarySearch) || await ensureModelCredential(DEFAULT_API_BASE_URL)
 }

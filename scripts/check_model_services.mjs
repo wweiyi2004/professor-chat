@@ -9,6 +9,7 @@ const submitted = new Map()
 const sessions = new Map()
 const preferences = new Map()
 const requests = []
+const credentialChecks = []
 let persistedProjects
 let requestId = 0
 const baseUrl = 'https://deepseek.fixture.invalid'
@@ -50,7 +51,10 @@ window.__TAURI_INTERNALS__ = { invoke: async (command, args) => {
       default: throw Error(`Unexpected storage action ${action.type}`)
     }
   }
-  if (command === 'model_credential_status') { return true }
+  if (command === 'model_credential_status') {
+    credentialChecks.push(args)
+    return true
+  }
   if (command === 'model_http_open') {
     const end = 4 + new DataView(args.buffer, args.byteOffset).getUint32(0, true)
     const header = JSON.parse(decoder.decode(args.subarray(4, end)))
@@ -198,4 +202,65 @@ assert.equal(requests.at(-1).body.output_config.effort, 'high')
 assert.doesNotMatch(requests.at(-1).body.system, /Project A instructions/)
 assert.ok(persistedProjects.projects.some((project) =>
   project.id === projectA.id && project.defaultTurnPreferences.modelServiceId === responseProfile.id))
-console.log('Model migration, three protocol requests, per-turn capabilities and project defaults passed.')
+
+const { updateWorkbench } = await load('workbench')
+const { ensureTurnCredentials } = await import(pathToFileURL(resolve(
+  process.argv[2], 'src/components/settings/settingsDialogState.js'
+)))
+startChat(projectA.id)
+updateWorkbench({ globalInstruction: 'Original global instruction', skills: [
+  { id: 'citation', name: 'Cite', keywords: 'paper', instructions: 'Original citation skill' },
+] })
+const auditId = await send('Summarize the paper')
+const original = sessions.get(auditId).session
+const [question, answer] = original.messages
+const auditScope = config.turnChoiceScope(auditId, projectA.id)
+assert.match(requests.at(-1).body.instructions, /Original global instruction\n\nOriginal citation skill\n\nProject A instructions/)
+config.useSettings.setState({ credentialReady: true, credentialConfigured: false })
+assert.ok(chat.setSessionInstruction(auditId, 'New session instruction'))
+updateWorkbench({ globalInstruction: 'New global instruction', skills: [] })
+config.setTurnChoice(auditScope, { modelServiceId: standardChat.id })
+const editOptions = chat.getComposerOptions(auditId)
+assert.equal(await ensureTurnCredentials(editOptions), true)
+assert.equal(credentialChecks.at(-1).baseUrl, standardChat.baseUrl)
+assert.equal(credentialChecks.at(-1).serviceId, standardChat.id)
+assert.ok(chat.editMessage(auditId, question.id, 'Edited question', editOptions))
+await waitForIdle()
+assert.equal(requests.at(-1).body.model, standardChat.model)
+assert.match(requests.at(-1).body.messages[0].content, /New global instruction\n\nNew session instruction/)
+
+chat.selectMessageVersion(auditId, question.id)
+chat.regenerateReply(auditId, answer.id, undefined, standardChat.id)
+await waitForIdle()
+assert.match(requests.at(-1).body.messages[0].content, /Original global instruction\n\nOriginal citation skill\n\nProject A instructions/)
+assert.equal(sessions.get(auditId).session.messages.at(-1).parentId, question.id)
+
+const attachedQuestion = { ...question, files: [
+  { id: 'paper-file', name: 'paper.txt', size: 12, isImage: false, mimeType: 'text/plain' },
+] }
+const attachedSession = { ...original, messages: [attachedQuestion, answer] }
+chat.useChatStore.setState((state) => ({ sessionCache: { ...state.sessionCache, [auditId]: attachedSession } }))
+const beforeBlockedRerun = requests.length
+chat.regenerateReply(auditId, answer.id, undefined, responseProfile.id)
+assert.equal(chat.editMessage(auditId, question.id, 'Edited question', chat.getRerunOptions(auditId, responseProfile.id)), false)
+await waitForIdle()
+assert.equal(requests.length, beforeBlockedRerun)
+assert.deepEqual(chat.useChatStore.getState().sessionCache[auditId].messages, attachedSession.messages)
+assert.equal(chat.getRerunOptions(auditId, 'missing-profile'), undefined)
+
+config.setTurnChoice(auditScope, { modelServiceId: responseProfile.id, thinking: true, search: true, imageGeneration: true })
+const unsupported = config.saveModelService({
+  ...standardChat, id: 'model-no-native-options', capabilities: { ...standardChat.capabilities, thinking: false, search: false },
+})
+config.setTurnChoice(auditScope, { modelServiceId: unsupported.id })
+const switched = chat.getComposerOptions(auditId)
+assert.equal(switched.auxiliaryThinking, false)
+assert.equal(switched.auxiliarySearch, false)
+assert.equal(switched.imageGeneration, true)
+await send('Use the selected text model', auditId)
+assert.equal(requests.length, beforeBlockedRerun + 1)
+assert.equal(requests.at(-1).header.serviceId, unsupported.id)
+config.setTurnChoice(auditScope, { modelServiceId: unsupported.id, thinking: true, search: true })
+assert.equal(chat.getComposerOptions(auditId).auxiliaryThinking, true)
+assert.equal(chat.getComposerOptions(auditId).auxiliarySearch, true)
+console.log('Model migration, protocol requests, project defaults, credential routing, attachment guards and prompt snapshots passed.')

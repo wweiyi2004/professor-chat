@@ -79,7 +79,9 @@ export const TopBar = ({
       key: model.id,
       label: model.label,
       icon: model.id === service.id ? <V2Icon name="check" size={14} /> : <span style={{ width: 14 }} />,
-      onSelect: () => choose({ modelServiceId: model.id }),
+      onSelect: () => {
+        if (model.id !== service.id) { choose({ modelServiceId: model.id }) }
+      },
     })),
     {
       key: 'model-settings',
@@ -180,7 +182,7 @@ export const TopBar = ({
               type="button"
               className={clsx(styles.ghostPill, styles.modelPill)}
               aria-label={zh ? '切换模型' : 'Switch model'}
-              title={zh ? '切换当前使用的模型' : 'Switch active model'}
+              title={zh ? '为下一条消息选择模型' : 'Choose a model for the next message'}
               onClick={toggle}
             >
               <span className={styles.modelDot} />

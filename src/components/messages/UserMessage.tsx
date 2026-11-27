@@ -4,7 +4,7 @@ import { memo, useLayoutEffect, useRef, useState } from 'react'
 import { useIsMobile } from '../../app/viewport.js'
 import { IconEditOutline16 } from '../base/icons.js'
 import { getFileViewType, isImage } from '../../services/attachments.js'
-import { editMessage, retryUpload, useChatStore } from '../../services/chat/store.js'
+import { editMessage, getComposerOptions, retryUpload, useChatStore } from '../../services/chat/store.js'
 import { loadFile } from '../../services/chat/db.js'
 import { useImageService } from '../../services/image/config.js'
 import { importImageReferenceAsset } from '../../services/image/runtime.js'
@@ -16,7 +16,7 @@ import { showToast } from '../base/toastState.js'
 import { openImageStudioForSource } from '../image/ImageStudioModal.js'
 import { IconButton } from '../base/IconButton.js'
 import { SaveAsPrompt } from '../chatInput/PromptPresets.js'
-import { ensureApiKey } from '../settings/settingsDialogState.js'
+import { ensureTurnCredentials } from '../settings/settingsDialogState.js'
 import {
   BranchSwitcher,
   type MessageVersions,
@@ -65,8 +65,14 @@ export const UserMessage = memo(function UserMessage({
     }
   }, [editing, draft])
 
-  const sendEdit = () => {
-    if (canSend && ensureApiKey() && editMessage(sessionId, message.id, draft.trim())) {
+  const sendEdit = async () => {
+    if (!canSend) { return }
+    const options = getComposerOptions(sessionId)
+    if (message.files.length > 0 && !options.service.capabilities.attachments) {
+      showToast(t('originalAttachmentsUnsupported'))
+      return
+    }
+    if (await ensureTurnCredentials(options) && editMessage(sessionId, message.id, draft.trim(), options)) {
       stopReadAloud()
       setEditing(false)
     }

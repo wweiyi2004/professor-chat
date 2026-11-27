@@ -24,6 +24,12 @@ assert.deepEqual(choices.map(({id,label}) => [id,label]), [
   [another.id, 'OpenDesign · test-model · API · 配置 2'],
 ])
 assert.equal(modelChoices([old, copy], [], copy.id, false).length, 2, 'unknown credentials must retain separate profiles')
+const responses = { ...copy, protocol: 'responses' }
+const sameAccount = [old, responses].map(({ id }) => ({ id, account: old.id, subscription: true }))
+assert.deepEqual(modelChoices([old, responses], sameAccount, null, false).map(({ id, label }) => [id, label]), [
+  [old.id, 'OpenDesign · test-model · Subscription · anthropic'],
+  [responses.id, 'OpenDesign · test-model · Subscription · responses'],
+])
 const { normalizeModelService, supportedReasoningEfforts } = await load('modelServices')
 assert.equal(normalizeModelService({ ...old, authorization: 'subscription' }).authorization, 'subscription')
 assert.equal(normalizeModelService(old).authorization, undefined)

@@ -327,7 +327,7 @@ export function ModelConnections() {
           const candidates = useSettings
             .getState()
             .modelServices.filter(
-              (saved) => saved.baseUrl === route.baseUrl && saved.model === modelName
+              (saved) => saved.baseUrl === route.baseUrl && saved.model === modelName && saved.protocol === route.protocol
             )
           const matching =
             inNativeHost() &&
@@ -341,7 +341,7 @@ export function ModelConnections() {
                 })
               : []
           const previous =
-            index === 0 && replacing
+            index === 0 && replacing && editing.protocol === route.protocol
               ? editing
               : candidates.find((candidate) => matching.includes(candidate.id))
           const capabilities = activeChecks

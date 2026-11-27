@@ -37,7 +37,7 @@ import {
   resolveTurnOptions, turnChoiceScope, useSettings, useTurnChoices,
 } from '../settings.js'
 import {
-  builtinServiceId, DEFAULT_MODEL_CAPABILITIES, modelConfigurationId, modelProfileId, type TurnPreferences,
+  builtinServiceId, DEFAULT_MODEL_CAPABILITIES, modelConfigurationId, modelProfileId,
 } from '../modelServices.js'
 import { formatLocator } from '../project/parsers.js'
 import { appendBranch, getVisibleMessages, normalizeSession, selectVersion } from './branches.js'
@@ -354,6 +354,13 @@ export const getComposerOptions = (
     preferencesForChat(session, projectId),
     useTurnChoices.getState().choices.get(turnChoiceScope(sessionId, projectId))
   )
+}
+
+export const getRerunOptions = (sessionId: string, serviceId: string) => {
+  const session = getSession(sessionId)
+  if (!session) { return undefined }
+  const options = resolveTurnOptions(useSettings.getState(), session.projectPreferences, { modelServiceId: serviceId })
+  return options.service.id === serviceId ? options : undefined
 }
 
 const createReply = (
@@ -1036,7 +1043,13 @@ const submitDraft = async (
   }
 }
 /** 重新生成当前路径上的回答：在原问题下新增版本，不覆盖旧回答和后续对话。 */
-export const regenerateReply = (sessionId: string, messageId?: string, model?: ChatModel, serviceId?: string) => {
+export const regenerateReply = (
+  sessionId: string,
+  messageId?: string,
+  model?: ChatModel,
+  serviceId?: string,
+  selectedOptions?: ReturnType<typeof getComposerOptions>
+) => {
   if (preparingExit || get().importingHistory || deletingSessions.has(sessionId) || pendingSubmissions.has(sessionId)) {
     return
   }
@@ -1056,12 +1069,11 @@ export const regenerateReply = (sessionId: string, messageId?: string, model?: C
   if (previous.generatedImageId) {
     return
   }
-  const override: TurnPreferences | undefined = serviceId || model
-    ? { modelServiceId: serviceId ?? builtinServiceId(model ?? MODEL) }
-    : undefined
-  const options = override
-    ? resolveTurnOptions(useSettings.getState(), session.projectPreferences, override)
-    : getComposerOptions(sessionId)
+  const selectedServiceId = serviceId ?? (model ? builtinServiceId(model) : undefined)
+  const options = selectedOptions ?? (selectedServiceId
+    ? getRerunOptions(sessionId, selectedServiceId)
+    : getComposerOptions(sessionId))
+  if (!options || (question.files.length > 0 && !options.service.capabilities.attachments)) { return }
   const reply = {
     ...createReply(previous.systemInstruction, options),
     latestReminder: previous.latestReminder,
@@ -1076,7 +1088,12 @@ export const regenerateReply = (sessionId: string, messageId?: string, model?: C
 }
 
 /** 编辑提问后新增同父版本，保留原文件；旧问题的所有回答与后续对话仍可切回。 */
-export const editMessage = (sessionId: string, messageId: string, content: string): boolean => {
+export const editMessage = (
+  sessionId: string,
+  messageId: string,
+  content: string,
+  options = getComposerOptions(sessionId)
+): boolean => {
   if (preparingExit || get().importingHistory || deletingSessions.has(sessionId) || pendingSubmissions.has(sessionId)) {
     return false
   }
@@ -1091,6 +1108,7 @@ export const editMessage = (sessionId: string, messageId: string, content: strin
   if (previous?.role !== 'user' || (!text && previous.files.length === 0)) {
     return false
   }
+  if (previous.files.length > 0 && !options.service.capabilities.attachments) { return false }
   const question: UserMessage = {
     id: createId(),
     role: 'user',
@@ -1100,7 +1118,7 @@ export const editMessage = (sessionId: string, messageId: string, content: strin
     referencedChunks: previous.referencedChunks,
     createdAt: Date.now(),
   }
-  const reply = createReply(instructionFor(text, session.systemInstruction), getComposerOptions(sessionId))
+  const reply = createReply(instructionFor(text, session.systemInstruction), options)
   updateSession(sessionId, (s) => ({
     ...appendBranch(s, path[index - 1]?.id ?? null, [question, reply]),
     updatedAt: Date.now(),
