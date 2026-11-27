@@ -1,0 +1,29 @@
+.preview {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+
+.frame,
+.empty {
+  width: 100%;
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+}
+
+.frame {
+  height: 280px;
+  background: white;
+}
+
+.empty {
+  display: grid;
+  min-height: 112px;
+  place-items: center;
+  padding: 12px;
+  background: var(--canvas);
+  color: var(--ink-muted);
+  text-align: center;
+}

@@ -1,0 +1,300 @@
+import { useModelChoices } from '../../services/modelChoices.js'
+import { safeDeepSeekUrl } from '../../services/api/deepSeekAssist.js'
+import { useTranslate } from '../../i18n/index.js'
+import clsx from 'clsx'
+import { ImageResult } from '../image/ImageResult.js'
+import { memo, useState } from 'react'
+import { IconRefreshOutline16, IconWarningOutline16 } from '../base/icons.js'
+import { describeReply } from '../../services/chat/describe.js'
+import { canContinueReply } from '../../services/chat/reply.js'
+import { illustrateReply, continueReply, getComposerOptions, regenerateReply, useChatStore } from '../../services/chat/store.js'
+import { stopReadAloud } from '../../services/speech/readAloud.js'
+import type { AssistantMessage as AssistantMessageType } from '../../services/chat/types.js'
+import { formatAssistantSourceReferences } from '../../services/project/export.js'
+import { modelConfigurationId, type ModelService } from '../../services/modelServices.js'
+import { listModelServices, useSettings } from '../../services/settings.js'
+import { ensureModelCredential, openSettings } from '../settings/settingsDialogState.js'
+import { openMessageShare } from '../modals/workspaceModalsState.js'
+import { IconButton } from '../base/IconButton.js'
+import { Button } from '../base/Button.js'
+import { MascotAvatar } from '../brand/Mascot.js'
+import { Modal } from '../base/Modal.js'
+import { Markdown } from '../markdown/Markdown.js'
+import { SiteThumbnails } from '../search/SiteLogo.js'
+import { toggleSearchPanel, useSearchPanel } from '../search/searchPanelState.js'
+import { ReadAloudButton } from './ReadAloudButton.js'
+import { CopyButton } from './CopyButton.js'
+import { ReplyArea } from './ReplyArea.js'
+import { useReplyView } from './useReplyView.js'
+import {
+  BranchSwitcher,
+  type MessageVersions,
+  type SelectMessageVersion,
+} from './BranchSwitcher.js'
+import styles from './AssistantMessage.module.css'
+
+const TOP_UP_URL = 'https://platform.deepseek.com/top_up'
+
+function RerunWithModel({
+  message,
+  disabled,
+  onSelect,
+}: {
+  message: AssistantMessageType
+  disabled: boolean
+  onSelect: (service: ModelService) => void
+}) {
+  const settings = useSettings()
+  const zh = settings.locale === 'zh-CN'
+  const title = zh ? '用另一模型重答' : 'Rerun with another model'
+  const [open, setOpen] = useState(false)
+  const choices = useModelChoices(open ? listModelServices(settings) : [], message.serviceId, zh)
+  return (
+    <>
+      <Button
+        size="s"
+        variant="outlined"
+        disabled={disabled}
+        aria-haspopup="dialog"
+        onClick={() => setOpen(true)}
+      >
+        {title}
+      </Button>
+      {open ? (
+        <Modal
+          title={title}
+          closable
+          onClose={() => setOpen(false)}
+        >
+          <div style={{ display: 'grid', gap: 8 }}>
+          {choices
+            .filter((option) => message.serviceId
+              ? modelConfigurationId(option) !== message.serviceId ||
+                option.model !== message.model || option.baseUrl !== message.baseUrl || option.protocol !== message.protocol
+              : option.model !== message.model)
+            .map((option) => (
+              <Button
+                key={option.id}
+                size="m"
+                variant="outlined"
+                disabled={disabled}
+                onClick={async () => {
+                  setOpen(false)
+                  if (await ensureModelCredential(option.baseUrl, option.id)) {
+                    onSelect(option)
+                  }
+                }}
+              >
+                {option.label}
+              </Button>
+            ))}
+          </div>
+        </Modal>
+      ) : null}
+    </>
+  )
+}
+
+export const AssistantMessage = memo(function AssistantMessage({
+  sessionId,
+  message,
+  isLast,
+  streaming,
+  busy,
+  versions,
+  onSelectVersion,
+}: {
+  sessionId: string
+  message: AssistantMessageType
+  isLast: boolean
+  streaming: boolean
+  busy: boolean
+  versions: MessageVersions
+  onSelectVersion: SelectMessageVersion
+}) {
+  const t = useTranslate()
+  const zh = useSettings((state) => state.locale === 'zh-CN')
+  const projectId = useChatStore((state) => state.sessionCache[sessionId]?.projectId ?? null)
+  const view = useReplyView(message, streaming)
+  const panelEntry = useSearchPanel((state) => state.entry)
+  const notice = streaming ? null : describeReply(message)
+  // 安全拒绝：已下发的思考与正文按协议丢弃，只显示模板答复。
+  const refused = message.stopReason === 'refusal'
+  const answer = refused ? null : view.answer
+  const responseText = [answer?.text, notice?.presentation === 'response' ? notice.text : null]
+    .filter(Boolean)
+    .join('\n\n')
+  const copyText = responseText || notice?.text
+  const waiting = streaming && view.steps.length === 0 && !view.answer && !message.thinking
+  const summaryEntry = `${message.id}-summary`
+  const isErrorNotice = Boolean(notice && notice.presentation !== 'response' && notice.action)
+  const auxiliarySources = message.turnContext?.deepSeekNotes?.sources?.flatMap((source) => {
+    const url = safeDeepSeekUrl(source?.url)
+    return url ? [{ url, title: source.title || url }] : []
+  }) ?? []
+
+  return (
+    <div data-message-id={message.id} className={styles.message}>
+      <div className={styles.avatarLine}><MascotAvatar size={28} /></div>
+      {refused ? null : (
+        <ReplyArea
+          message={message}
+          view={view}
+          streaming={streaming}
+          hasResponse={!!responseText}
+        />
+      )}
+      {answer ? (
+        <Markdown
+          className="ds-assistant-message-main-content"
+          content={answer.markdown}
+          loading={streaming}
+          cacheKey={message.id}
+          disableLink={false}
+          sources={view.sources}
+        />
+      ) : null}
+      {auxiliarySources.length > 0 && <details className={styles.assistSources}>
+        <summary>{zh ? 'DeepSeek 联网来源' : 'DeepSeek web sources'}</summary>
+        <ul>{auxiliarySources.map(({ url, title }) => <li key={url}><a href={url} target="_blank" rel="noreferrer">{title}</a></li>)}</ul>
+      </details>}
+      {message.generatedImageId ? (
+        <ImageResult assetId={message.generatedImageId} sessionId={sessionId} projectId={projectId} />
+      ) : null}
+      {streaming && message.imageToolRunning && <div className={styles.notice} role="status">{zh ? '正在生成图片…' : 'Generating an image…'}</div>}
+      {message.illustrations?.map(id=><ImageResult key={id} assetId={id} sessionId={sessionId} projectId={projectId}/>)}
+      {message.illustrationError&&<div role="alert">{message.illustrationError}</div>}
+      {waiting ? (
+        <div className={styles.waiting}>
+          {[0, 1, 2].map((index) => (
+            <span key={index} className={styles.waitingDot} />
+          ))}
+        </div>
+      ) : null}
+      {notice?.presentation === 'response' ? (
+        <Markdown
+          className="ds-assistant-message-main-content"
+          content={notice.text}
+          loading={false}
+          cacheKey={`${message.id}-template`}
+          disableLink={false}
+        />
+      ) : notice ? (
+        <div className={clsx(styles.notice, isErrorNotice && styles.noticeError)}>
+          <IconWarningOutline16 />
+          <span>
+            {notice.text}
+            {notice.action === 'apiKey' ? (
+              <>
+                {' '}
+                <button
+                  type="button"
+                  className={styles.noticeAction}
+                  onClick={() => openSettings('models')}
+                >
+                  {t('changeApiKey')}
+                </button>
+              </>
+            ) : null}
+            {notice.action === 'topUp' ? (
+              <>
+                {' '}
+                <a
+                  className={styles.noticeAction}
+                  href={TOP_UP_URL}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  {t('topUp')}
+                </a>
+              </>
+            ) : null}
+          </span>
+        </div>
+      ) : null}
+      {!streaming && !refused && view.searchResults.length > 0 ? (
+        <div
+          className={clsx(styles.summary, panelEntry === summaryEntry && styles.summaryActive)}
+          onClick={() => toggleSearchPanel(summaryEntry, view.searchResults)}
+        >
+          <SiteThumbnails sources={view.searchResults} />
+          <span>
+            {t(
+              view.searchResults.length === 1 ? 'messageSearchSummary' : 'messageSearchSummaries',
+              { count: view.searchResults.length }
+            )}
+          </span>
+        </div>
+      ) : null}
+      {streaming ? null : (
+        <div className={styles.bottom}>
+          <BranchSwitcher versions={versions} disabled={busy} onSelect={onSelectVersion} />
+          <div className={clsx(styles.actions, isLast && styles.alwaysShow)}>
+            {copyText ? <CopyButton text={copyText} /> : null}
+            {copyText ? (
+              <Button
+                size="s"
+                variant="outlined"
+                onClick={() =>
+                  openMessageShare({
+                    title: message.model ?? 'Professor Chat',
+                    text: formatAssistantSourceReferences(copyText, message),
+                  })
+                }
+              >
+                {zh ? '分享' : 'Share'}
+              </Button>
+            ) : null}
+            {responseText && !refused ? (
+              <ReadAloudButton messageId={message.id} text={responseText} />
+            ) : null}
+            {message.status === 'done' && responseText.length >= 150 &&
+              (!message.illustrations?.length || message.illustrationError) && (
+                <Button size="s" variant="outlined" onClick={() => void illustrateReply(sessionId, message.id)}>
+                  {zh ? '为回答配图' : 'Illustrate answer'}
+                </Button>
+              )}
+            {message.generatedImageId ? null : <>
+            <IconButton
+              icon={<IconRefreshOutline16 />}
+              tooltip={t('regenerate')}
+              tooltipPlacement="bottom"
+              disabled={busy || refused}
+              onClick={async () => {
+                const { service } = getComposerOptions(sessionId)
+                if (!await ensureModelCredential(service.baseUrl, service.id)) { return }
+                stopReadAloud()
+                regenerateReply(sessionId, message.id)
+              }}
+            />
+            <RerunWithModel
+              message={message}
+              disabled={busy || refused}
+              onSelect={(service) => {
+                stopReadAloud()
+                regenerateReply(sessionId, message.id, undefined, service.id)
+              }}
+            />
+            </>}
+          </div>
+          {isLast && canContinueReply(message) ? (
+            <Button
+              variant="outlined"
+              size="s"
+              className={styles.continueButton}
+              disabled={busy}
+              onClick={async () => {
+                const { service } = getComposerOptions(sessionId)
+                if (!await ensureModelCredential(message.baseUrl ?? service.baseUrl, message.serviceId)) { return }
+                stopReadAloud()
+                continueReply(sessionId, message.id)
+              }}
+            >
+              {t('continueGenerating')}
+            </Button>
+          ) : null}
+        </div>
+      )}
+    </div>
+  )
+})

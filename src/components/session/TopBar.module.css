@@ -1,0 +1,262 @@
+.topbar {
+  height: 54px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 0 16px;
+  background: color-mix(in srgb, var(--canvas) 88%, transparent);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--line);
+  z-index: 2;
+}
+
+.topLeft {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex: 1;
+}
+
+.iconBtn {
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-sm);
+  display: inline-grid;
+  place-items: center;
+  color: var(--ink-secondary);
+  background: transparent;
+  border: 0;
+  flex: none;
+  cursor: pointer;
+}
+
+.iconBtn:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+
+.crumbGroup {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.crumbProjBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 7px;
+  margin-left: -7px;
+  border-radius: 7px;
+  font-size: 12.5px;
+  color: var(--ink-muted);
+  white-space: nowrap;
+  flex: none;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+
+.crumbProjBtn:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+
+.crumbSep {
+  color: var(--line-strong);
+  font-size: 13px;
+  flex: none;
+  user-select: none;
+}
+
+.crumbTitle {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.topRight {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+
+.ghostPill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: var(--radius-sm);
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ink-secondary);
+  white-space: nowrap;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+
+.ghostPill:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+
+.ghostPillActive {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.modelPill {
+  background: var(--surface-subtle);
+  border: 1px solid var(--line);
+  color: var(--ink);
+  border-radius: var(--radius-pill);
+  padding: 0 11px 0 10px;
+  font-size: 12.5px;
+}
+
+.modelPill:hover {
+  background: var(--surface);
+  border-color: var(--line-strong);
+}
+
+.modelDot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  flex: none;
+}
+
+.modelName {
+  max-width: 150px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pillBadge {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  padding: 1px 6px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-subtle);
+  color: var(--ink-secondary);
+}
+
+.windowsTopbar {
+  order: -1;
+  justify-content: flex-start;
+  padding-inline-end: 0;
+  background: var(--canvas);
+  user-select: none;
+}
+
+.windowsTopbar .crumbProjBtn {
+  display: block;
+  min-width: 0;
+  max-width: 45%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.caption {
+  display: flex;
+  flex: none;
+  align-self: stretch;
+}
+
+.captionButton {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--ink-secondary);
+}
+
+.captionButton svg {
+  width: 12px;
+  height: 12px;
+  fill: none;
+  stroke: currentColor;
+}
+
+.captionButton:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+
+.captionClose:hover {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.captionButton:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -4px;
+}
+
+@media (max-width: 640px) {
+  .topbar {
+    height: 50px;
+    padding: 0 8px;
+    gap: 6px;
+  }
+
+  .crumbProjBtn,
+  .crumbSep,
+  .filesWord {
+    display: none;
+  }
+
+  .modelPill {
+    padding: 0 9px;
+    font-size: 12px;
+    height: 30px;
+  }
+
+  .modelName {
+    max-width: 108px;
+  }
+
+  .ghostPill {
+    padding: 0 7px;
+    height: 30px;
+  }
+
+  .windowsTopbar {
+    padding-inline-end: 0;
+  }
+
+  .windowsTopbar .crumbProjBtn {
+    display: none;
+  }
+
+  .windowsTopbar .modelName {
+    max-width: 72px;
+  }
+
+  .captionButton {
+    width: 36px;
+  }
+}
+
+@media (max-width: 430px) {
+  .windowsTopbar .modelName,
+  .windowsTopbar .pillBadge {
+    display: none;
+  }
+}

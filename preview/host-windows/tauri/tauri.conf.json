@@ -1,0 +1,19 @@
+{
+  "productName": "Professor Chat Benchmark Tauri",
+  "version": "0.1.2",
+  "identifier": "app.professorchat.benchmark.tauri",
+  "build": {
+    "frontendDist": "../../../output/host-benchmark/ui"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [],
+    "security": {
+      "csp": "default-src 'self'; connect-src 'self' ipc: http://ipc.localhost; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data:; object-src 'none'; frame-src 'none'; base-uri 'none'"
+    }
+  },
+  "bundle": {
+    "active": false,
+    "icon": ["../../../src-tauri/icons/icon.ico"]
+  }
+}

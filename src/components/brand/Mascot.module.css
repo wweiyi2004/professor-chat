@@ -1,0 +1,39 @@
+.avatar {
+  display: block;
+  flex: none;
+  border-radius: 23%;
+  background: #412b3d;
+}
+
+.illustration {
+  position: relative;
+  display: block;
+  isolation: isolate;
+}
+
+.illustration::before {
+  position: absolute;
+  z-index: -1;
+  inset: 12% 1% 2%;
+  background: radial-gradient(ellipse at 50% 66%, var(--accent-soft), transparent 72%);
+  content: '';
+}
+
+.illustration::after {
+  position: absolute;
+  top: 21%;
+  right: 11%;
+  width: 12px;
+  height: 12px;
+  background: var(--accent);
+  clip-path: polygon(50% 0, 64% 36%, 100% 50%, 64% 64%, 50% 100%, 36% 64%, 0 50%, 36% 36%);
+  opacity: 0.8;
+  content: '';
+}
+
+.art {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1448 / 1086;
+  object-fit: contain;
+}

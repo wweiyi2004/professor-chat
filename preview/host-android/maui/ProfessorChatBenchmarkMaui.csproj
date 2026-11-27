@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0-android</TargetFramework>
+    <SupportedOSPlatformVersion>24.0</SupportedOSPlatformVersion>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>ProfessorChatBenchmarkMaui</RootNamespace>
+    <UseMaui>true</UseMaui>
+    <SingleProject>true</SingleProject>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <ApplicationTitle>Professor Chat Benchmark MAUI</ApplicationTitle>
+    <ApplicationId>app.professorchat.benchmark.maui</ApplicationId>
+    <ApplicationDisplayVersion>0.1.2</ApplicationDisplayVersion>
+    <ApplicationVersion>1</ApplicationVersion>
+    <AndroidPackageFormat>apk</AndroidPackageFormat>
+  </PropertyGroup>
+  <ItemGroup>
+    <MauiIcon Include="Resources\AppIcon\appicon.svg" ForegroundFile="Resources\AppIcon\appiconfg.svg" Color="#512BD4" />
+    <PackageReference Include="Microsoft.Maui.Controls" Version="11.0.10" />
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="11.0.0" />
+    <MauiAsset Include="../../../output/host-android/ui/**/*"
+               LogicalName="benchmark/%(RecursiveDir)%(Filename)%(Extension)" />
+    <EmbeddedResource Include="bridge.js" LogicalName="ProfessorChatBenchmark.Bridge.js" />
+  </ItemGroup>
+</Project>

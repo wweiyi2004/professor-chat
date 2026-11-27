@@ -1,0 +1,472 @@
+.scroller {
+  container-type: inline-size;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
+}
+
+.wrap {
+  width: min(100% - 40px, 696px);
+  margin-inline: auto;
+  padding: 24px 0 44px;
+}
+
+.backLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 13px;
+  color: var(--ink-secondary);
+  padding: 5px 8px;
+  margin: 0 0 12px -8px;
+  border-radius: var(--radius-sm);
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.backLink:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+
+.projectHero {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin-bottom: 20px;
+}
+
+.catalogEmpty {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding: 22px 12px;
+  text-align: center;
+}
+
+.catalogEmptyArt {
+  width: min(56%, 198px);
+}
+
+.catalogEmpty h2 {
+  display: grid;
+  justify-items: center;
+  gap: 5px;
+  margin: 0;
+  font: 600 19px / 1.3 var(--font-serif);
+  color: var(--ink);
+}
+
+.catalogEmpty h2::after {
+  width: 24px;
+  height: 2px;
+  transform: rotate(-5deg);
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+  content: '';
+}
+
+.projectTitleRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.projDot {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: var(--dot-1);
+  flex: none;
+}
+
+.pageHeading {
+  margin: 0;
+  font: 600 26px / 1.25 var(--font-serif);
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+
+.pageSub {
+  margin: 6px 0 0;
+  font-size: 13.5px;
+  color: var(--ink-secondary);
+}
+
+.projectStats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.btnGroup {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.sPill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: var(--radius-pill);
+  font-size: 11.5px;
+  font-weight: 500;
+  background: var(--surface-subtle);
+  color: var(--ink-secondary);
+}
+
+.sPillOk {
+  background: rgba(54, 107, 81, 0.12);
+  color: #2e664b;
+}
+
+:global(:root[data-theme='espresso']) .sPillOk,
+:global(:root[data-theme='slate']) .sPillOk {
+  background: rgba(122, 166, 146, 0.18);
+  color: #8ac2a8;
+}
+
+.sCard {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  padding: 16px 18px;
+  box-shadow: var(--shadow-xs);
+  margin-bottom: 14px;
+}
+
+.sCardTitle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.sCardTitle b {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.sCardTitle span {
+  font-size: 12px;
+  color: var(--ink-muted);
+}
+
+.sTextarea,
+.sInput,
+.sSelect {
+  width: 100%;
+  border: 1px solid var(--line-strong);
+  border-radius: 9px;
+  background: var(--canvas);
+  color: var(--ink);
+  font-size: 13px;
+  padding: 8px 11px;
+}
+
+.sTextarea {
+  min-height: 86px;
+  resize: vertical;
+  line-height: 1.65;
+}
+
+.sInput,
+.sSelect {
+  height: 36px;
+  padding-block: 0;
+}
+
+.sGrid3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.sField {
+  display: grid;
+  gap: 5px;
+}
+
+.sField > span {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ink-secondary);
+}
+
+.sBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.sBtn:hover {
+  background: var(--surface-subtle);
+  border-color: var(--ink-muted);
+}
+
+.sBtnPrimary {
+  background: var(--cta);
+  border-color: var(--cta);
+  color: var(--on-cta);
+}
+
+.sBtnPrimary:hover {
+  background: var(--cta-hover);
+}
+
+.sBtnSm {
+  height: 28px;
+  padding: 0 9px;
+  font-size: 12px;
+}
+
+.sBtnDanger {
+  color: #b44134;
+  border-color: rgba(180, 65, 52, 0.28);
+}
+
+.sBtnDanger:hover {
+  background: rgba(180, 65, 52, 0.08);
+}
+
+.filterRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin: 18px 0 16px;
+}
+
+.filterChip {
+  padding: 6px 12px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--line);
+  background: var(--surface);
+  font-size: 12.5px;
+  color: var(--ink-secondary);
+  cursor: pointer;
+}
+
+.filterChip:hover {
+  border-color: var(--line-strong);
+  color: var(--ink);
+}
+
+.filterChipActive {
+  background: var(--cta);
+  border-color: var(--cta);
+  color: var(--on-cta);
+  font-weight: 500;
+}
+
+.catalogList {
+  display: grid;
+  gap: 10px;
+}
+
+.catalogCard {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  padding: 13px 15px;
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-xs);
+}
+
+.catalogCardNested {
+  background: var(--canvas);
+  padding: 11px 13px;
+}
+
+.catalogCard:hover {
+  border-color: var(--line-strong);
+  box-shadow: var(--shadow-sm);
+}
+
+.docBadge {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  display: inline-grid;
+  place-items: center;
+  font: 600 9.5px / 1 var(--font-mono);
+  letter-spacing: 0.03em;
+  flex: none;
+}
+
+.docBadgeXlsx {
+  background: rgba(70, 122, 96, 0.12);
+  color: #366b51;
+}
+
+.docBadgeMd {
+  background: rgba(88, 102, 126, 0.12);
+  color: #4a5b74;
+}
+
+:global(body.dark) .docBadgeXlsx {
+  background: rgba(70, 122, 96, 0.24);
+  color: #a4d9bb;
+}
+
+:global(body.dark) .docBadgeMd {
+  background: rgba(88, 102, 126, 0.24);
+  color: #bfcee5;
+}
+
+.catalogMain {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+}
+
+.catalogName {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
+  display: block;
+}
+
+.catalogMeta {
+  font-size: 12px;
+  color: var(--ink-muted);
+  margin-top: 3px;
+  display: block;
+}
+
+.catalogExcerpt {
+  font-size: 12.5px;
+  color: var(--ink-secondary);
+  margin-top: 5px;
+  display: -webkit-box;
+  -webkit-line-clamp: 1;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.cardAction {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 11px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line);
+  background: var(--surface-subtle);
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--ink-secondary);
+  flex: none;
+  cursor: pointer;
+}
+
+.cardAction:hover {
+  border-color: var(--accent-line);
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.memoryItem {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--canvas);
+  border: 1px solid var(--line);
+  margin-bottom: 7px;
+}
+
+.memoryItem p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--ink);
+}
+
+.memoryItem small {
+  display: block;
+  margin-top: 4px;
+  font-size: 11.5px;
+  color: var(--ink-muted);
+}
+
+.iconBtn {
+  width: 30px;
+  height: 30px;
+  border-radius: var(--radius-sm);
+  display: inline-grid;
+  place-items: center;
+  color: var(--ink-muted);
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  flex: none;
+}
+
+.iconBtn:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+
+@container (max-width: 640px) {
+  .wrap {
+    width: calc(100% - 28px);
+    padding: 16px 0 32px;
+  }
+
+  .catalogCard {
+    display: grid;
+    grid-template-columns: 32px minmax(0, 1fr) auto;
+    gap: 8px 12px;
+  }
+
+  .catalogCard > .docBadge {
+    align-self: start;
+  }
+
+  .catalogCard > .catalogMain {
+    grid-column: 2 / -1;
+    overflow-wrap: anywhere;
+  }
+
+  .catalogCard > .cardAction {
+    grid-column: 2;
+    justify-self: end;
+  }
+
+  .sGrid3 {
+    grid-template-columns: 1fr;
+  }
+}

@@ -1,0 +1,13 @@
+<resources>
+    <string name="app_name">"Professor Chat"</string>
+    <string name="main_activity_title">"Professor Chat"</string>
+    <string name="generation_channel_ongoing_name">"正在生成"</string>
+    <string name="generation_channel_ongoing_desc">"用于在锁屏或切换后台时保持当前回复继续生成。"</string>
+    <string name="generation_channel_complete_name">"生成结果通知"</string>
+    <string name="generation_channel_complete_desc">"在后台生成完成或中断时提醒并返回对应会话。"</string>
+    <string name="generation_action_stop">"停止生成"</string>
+    <string name="generation_default_title">"正在生成回复"</string>
+    <string name="generation_default_completed_title">"回复已生成"</string>
+    <string name="generation_default_interrupted_title">"生成已中断"</string>
+    <string name="generation_default_interrupted_body">"点击返回对应会话以查看已保存内容。"</string>
+</resources>

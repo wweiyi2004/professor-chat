@@ -1,0 +1,17 @@
+[package]
+name = "professor-chat-benchmark-tauri"
+version = "0.1.2"
+license = "MIT"
+edition = "2024"
+rust-version = "1.90"
+
+[build-dependencies]
+tauri-build = "=2.7.6"
+
+[dependencies]
+rusqlite = { version = "0.38", features = ["bundled"] }
+serde = { version = "1", features = ["derive"] }
+tauri = "=2.12.7"
+
+[features]
+custom-protocol = ["tauri/custom-protocol"]

@@ -1,0 +1,134 @@
+.scroller {
+  container-type: size;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+}
+
+.emptyStudio {
+  flex: 1 0 auto;
+  width: min(100% - 40px, 696px);
+  margin-inline: auto;
+  display: flex;
+  flex-direction: column-reverse;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 24px 0 20px;
+  gap: 14px;
+}
+
+.copy {
+  display: grid;
+  gap: 9px;
+  min-width: 0;
+  justify-items: center;
+}
+
+.art {
+  width: min(60%, 220px);
+}
+
+.paw {
+  display: none;
+  width: 20px;
+  height: 20px;
+  background:
+    radial-gradient(ellipse 5px 4px at 50% 72%, var(--accent) 95%, transparent 100%),
+    radial-gradient(ellipse 2px 2.5px at 16% 42%, var(--accent) 92%, transparent 100%),
+    radial-gradient(ellipse 2px 2.6px at 38% 22%, var(--accent) 92%, transparent 100%),
+    radial-gradient(ellipse 2px 2.6px at 62% 22%, var(--accent) 92%, transparent 100%),
+    radial-gradient(ellipse 2px 2.5px at 84% 42%, var(--accent) 92%, transparent 100%);
+}
+
+.heading {
+  margin: 0;
+  font: 600 clamp(24px, 3.2vw, 31px) / 1.3 var(--font-serif);
+  letter-spacing: -0.02em;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+
+.sub {
+  margin: 0;
+  font-size: 14px;
+  color: var(--ink-secondary);
+  max-width: 440px;
+  line-height: 1.65;
+}
+
+.starterRow {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.starterBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 13px;
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-xs);
+  font-size: 13px;
+  color: var(--ink-secondary);
+  cursor: pointer;
+  transition:
+    border-color 140ms var(--ease),
+    color 140ms var(--ease),
+    box-shadow 140ms var(--ease);
+}
+
+.starterBtn:hover {
+  border-color: var(--accent-line);
+  color: var(--ink);
+  box-shadow: var(--shadow-sm);
+}
+
+.starterIcon {
+  color: var(--accent);
+}
+
+@container (min-width: 620px) {
+  .emptyStudio {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 0.94fr);
+    gap: 18px;
+    text-align: start;
+    align-content: center;
+  }
+
+  .copy {
+    justify-items: start;
+  }
+
+  .starterRow {
+    justify-content: start;
+  }
+
+  .art {
+    width: 100%;
+  }
+
+  .paw {
+    display: block;
+  }
+}
+
+@container (height < 390px) {
+  .emptyStudio {
+    gap: 8px;
+    padding-block: 12px;
+  }
+
+  .art {
+    width: min(44%, 112px);
+  }
+}

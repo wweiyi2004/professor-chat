@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">"Professor Chat Benchmark Tauri"</string>
+    <string name="main_activity_title">"Professor Chat Benchmark Tauri"</string>
+</resources>

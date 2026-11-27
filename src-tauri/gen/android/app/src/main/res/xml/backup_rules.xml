@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<full-backup-content>
+    <exclude domain="sharedpref" path="professor_chat_credentials.xml" />
+    <exclude domain="file" path="shared_imports" />
+    <exclude domain="file" path="private-auth" />
+    <exclude domain="root" path="generation-streams" />
+</full-backup-content>

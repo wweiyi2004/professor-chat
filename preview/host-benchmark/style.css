@@ -1,0 +1,57 @@
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  font: 14px var(--dsw-font-family);
+  color: #172133;
+  background: #fff;
+}
+main {
+  max-width: 760px;
+  margin: auto;
+  padding: 12px;
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+}
+h1 {
+  font-size: 18px;
+  margin: 0 0 8px;
+}
+input {
+  width: 5em;
+  margin-inline-start: 8px;
+}
+button,
+input {
+  font: inherit;
+  min-height: 32px;
+}
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-block: 8px;
+}
+.viewport {
+  min-height: 100px;
+  flex: 1;
+  overflow: auto;
+  padding: 0 12px;
+  border: 1px solid #dedede;
+}
+.user {
+  background: #f3f5f8;
+  padding: 8px;
+  border-radius: 6px;
+}
+#report {
+  flex: none;
+  max-height: 20dvh;
+  overflow: auto;
+  margin: 8px 0 0;
+}
+#report:empty {
+  display: none;
+}

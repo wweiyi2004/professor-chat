@@ -1,0 +1,288 @@
+.composerZone {
+  width: 100%;
+  flex: none;
+  padding: 6px 0 max(12px, env(safe-area-inset-bottom));
+  background: linear-gradient(
+    to top,
+    var(--canvas) 78%,
+    color-mix(in srgb, var(--canvas) 0%, transparent)
+  );
+}
+
+.wrap {
+  width: min(100% - 40px, 696px);
+  margin-inline: auto;
+}
+
+.composer {
+  container: composer / inline-size;
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-lg);
+  padding: 10px 10px 8px 14px;
+  box-shadow: var(--shadow-md);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  transition:
+    border-color 160ms var(--ease),
+    box-shadow 160ms var(--ease);
+}
+
+.composer:focus-within {
+  border-color: var(--accent);
+  box-shadow:
+    0 0 0 3px var(--accent-soft),
+    var(--shadow-md);
+}
+
+.attachments {
+  margin-bottom: 2px;
+}
+
+.textarea {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  max-height: 140px;
+  resize: none;
+  border: 0;
+  background: transparent;
+  padding: 4px 4px 2px 0;
+  font: 400 15px / 1.6 var(--font-ui);
+  color: var(--ink);
+}
+
+.textarea:focus-visible {
+  outline: none;
+}
+
+@media (forced-colors: active) {
+  .composer:focus-within {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
+  }
+}
+
+.textarea::placeholder {
+  color: var(--ink-muted);
+}
+
+.composerBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 2px;
+}
+
+.composerControls {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.barSep {
+  width: 1px;
+  height: 16px;
+  background: var(--line);
+  margin: 0 2px;
+  flex: none;
+}
+
+.cBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 9px;
+  border-radius: var(--radius-sm);
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--ink-secondary);
+  white-space: nowrap;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  transition:
+    background-color 140ms var(--ease),
+    color 140ms var(--ease);
+}
+
+.cBtn:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+
+.cBtnActive {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.cBtnIconOnly {
+  width: 30px;
+  padding: 0;
+  justify-content: center;
+}
+
+.thinkCluster {
+  display: inline-flex;
+  align-items: center;
+  height: 30px;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  transition: background-color 140ms var(--ease);
+}
+
+.thinkClusterOn {
+  background: var(--accent-soft);
+}
+
+.thinkCluster .cBtn {
+  height: 30px;
+  background: transparent;
+}
+
+.thinkClusterOn .cBtn {
+  color: var(--accent);
+}
+
+.thinkClusterOn .cBtn:hover {
+  background: rgba(184, 90, 58, 0.12);
+}
+
+.effortBtn {
+  padding: 0 8px 0 6px;
+  font-size: 12px;
+  border-left: 1px solid var(--accent-line);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  gap: 3px;
+}
+
+.composerRight {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+
+.sendBtn {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--cta);
+  color: var(--on-cta);
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  border: 0;
+  box-shadow: var(--shadow-xs);
+  cursor: pointer;
+  transition:
+    background-color 140ms var(--ease),
+    transform 120ms var(--ease);
+}
+
+.sendBtn:hover:not(:disabled) {
+  background: var(--cta-hover);
+  transform: translateY(-0.5px);
+}
+
+.sendBtnStopping {
+  background: var(--accent);
+  color: #ffffff;
+}
+
+.sendBtn:disabled {
+  background: var(--bubble);
+  color: var(--ink-muted);
+  box-shadow: none;
+  transform: none;
+  cursor: default;
+}
+
+.footnote {
+  margin-top: 7px;
+  text-align: center;
+  font-size: 11.5px;
+  color: var(--ink-muted);
+}
+
+@media (max-width: 600px) {
+  .wrap {
+    width: calc(100% - 24px);
+  }
+
+  .composer {
+    border-radius: 18px;
+    padding: 8px 8px 7px 12px;
+  }
+
+  .textarea {
+    font-size: 16px;
+  }
+}
+
+@media (max-width: 360px) {
+  .wrap {
+    width: calc(100% - 16px);
+  }
+
+  .composer {
+    padding-inline: 8px;
+  }
+}
+
+@container composer (max-width: 460px) {
+  .compactLabel,
+  .barSep {
+    display: none;
+  }
+
+  .composerControls {
+    gap: 2px;
+  }
+
+  .compactButton {
+    width: 32px;
+    padding: 0;
+    justify-content: center;
+  }
+}
+
+@container composer (max-width: 300px) {
+  .composerBar,
+  .composerRight {
+    gap: 4px;
+  }
+
+  .composerControls {
+    gap: 1px;
+  }
+
+  .effortBtn {
+    padding-inline: 3px;
+    gap: 2px;
+  }
+
+  .effortBtn svg {
+    width: 9px;
+  }
+}
+.composerContext {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  padding: 6px 12px 0;
+  color: var(--ink-secondary);
+  font-size: 11px;
+}
+
+.composerContext > span {
+  overflow: hidden;
+  max-width: 100%;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

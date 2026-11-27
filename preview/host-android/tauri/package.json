@@ -1,0 +1,9 @@
+{
+  "name": "professor-chat-benchmark-tauri-android",
+  "version": "0.1.2",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "tauri": "node ../../../node_modules/@tauri-apps/cli/tauri.js"
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
+  "app": {
+    "windows": [
+      {
+        "title": "Professor Chat",
+        "width": 1160,
+        "height": 790,
+        "minWidth": 320,
+        "dragDropEnabled": false,
+        "decorations": false,
+        "resizable": true,
+        "fullscreen": false
+      }
+    ]
+  }
+}

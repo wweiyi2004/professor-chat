@@ -1,0 +1,47 @@
+.scroll {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  container-type: size;
+  overscroll-behavior-y: contain;
+  scrollbar-gutter: stable both-edges;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
+}
+
+.scroll::before {
+  /* 保留欢迎页附近的阅读起点，正文变长时让出空间。 */
+  content: '';
+  flex: 0 1 clamp(0px, calc(100cqh - 320px), 38cqh);
+}
+
+@media (width < 768px) {
+  .scroll {
+    scrollbar-gutter: auto;
+  }
+}
+
+.column {
+  flex: none;
+  width: min(100% - 40px, 696px);
+  margin: 0 auto;
+  padding: 22px 0 36px;
+}
+
+@media (max-width: 600px) {
+  .column {
+    width: calc(100% - 28px);
+    padding: 14px 0 24px;
+  }
+}
+
+@container (height < 330px) {
+  .column {
+    padding-block: 6px;
+    --message-question-gap: 8px;
+    --message-answer-actions-gap: 8px;
+    --message-answer-actions-padding: 5px;
+  }
+}

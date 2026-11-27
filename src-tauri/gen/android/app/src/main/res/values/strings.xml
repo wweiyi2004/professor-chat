@@ -1,0 +1,13 @@
+<resources>
+    <string name="app_name">"Professor Chat"</string>
+    <string name="main_activity_title">"Professor Chat"</string>
+    <string name="generation_channel_ongoing_name">"Active generations"</string>
+    <string name="generation_channel_ongoing_desc">"Keeps streaming responses running while the screen is locked or in the background."</string>
+    <string name="generation_channel_complete_name">"Generation updates"</string>
+    <string name="generation_channel_complete_desc">"Notifies when a background response finishes or needs attention."</string>
+    <string name="generation_action_stop">"Stop"</string>
+    <string name="generation_default_title">"Generating response"</string>
+    <string name="generation_default_completed_title">"Response ready"</string>
+    <string name="generation_default_interrupted_title">"Generation interrupted"</string>
+    <string name="generation_default_interrupted_body">"Tap to return to the conversation and resume or inspect the partial reply."</string>
+</resources>

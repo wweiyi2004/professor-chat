@@ -1,0 +1,124 @@
+.modal {
+  width: min(720px, calc(100vw - 24px));
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--r-xl);
+  --modal-header-gap: 0px;
+}
+.modal > div:first-child {
+  padding: 15px 20px 13px;
+  background: var(--surface);
+}
+.body {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  padding: 18px 20px 22px;
+  background: var(--canvas);
+  color: var(--ink);
+}
+.body label {
+  display: block;
+  font-weight: 550;
+  font-size: 13px;
+}
+.body textarea,
+.body select,
+.body input:not([type='checkbox']):not([type='file']) {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  margin-top: 4px;
+  padding: 8px 10px;
+  font: inherit;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+}
+.body textarea {
+  min-height: 72px;
+  resize: vertical;
+}
+:where(.body button) {
+  justify-self: start;
+  min-height: 32px;
+  padding: 4px 11px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  color: var(--ink-2);
+  font: inherit;
+  cursor: pointer;
+}
+:where(.body button):hover:not(:disabled) {
+  background: var(--rail-hover);
+  color: var(--ink);
+}
+:where(.body button):disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.body nav {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.tabs {
+  padding: 4px;
+  background: var(--rail);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--r-md);
+  width: fit-content;
+  max-width: 100%;
+}
+.tabs button {
+  border-color: transparent;
+  background: transparent;
+}
+.tabs button[aria-current='page'] {
+  color: var(--accent);
+  background: var(--surface);
+  border-color: var(--border-subtle);
+  box-shadow: var(--shadow-xs);
+  font-weight: 650;
+}
+.body > button.shortcut {
+  background: transparent;
+}
+.body details,
+.body fieldset,
+.body article {
+  margin: 0;
+  min-width: 0;
+  padding: 8px 12px;
+  background: var(--surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--r-md);
+}
+.body summary {
+  cursor: pointer;
+  color: var(--ink-2);
+}
+.body p {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.body article p {
+  margin-top: 4px;
+}
+.body :focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+@media (max-width: 600px) {
+  .body {
+    padding: 14px;
+  }
+  .modal > div:first-child {
+    padding: 13px 14px;
+  }
+}

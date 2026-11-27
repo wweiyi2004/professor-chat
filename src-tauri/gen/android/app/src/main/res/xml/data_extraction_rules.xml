@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="sharedpref" path="professor_chat_credentials.xml" />
+        <exclude domain="file" path="shared_imports" />
+        <exclude domain="file" path="private-auth" />
+        <exclude domain="root" path="generation-streams" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="sharedpref" path="professor_chat_credentials.xml" />
+        <exclude domain="file" path="shared_imports" />
+        <exclude domain="file" path="private-auth" />
+        <exclude domain="root" path="generation-streams" />
+    </device-transfer>
+</data-extraction-rules>
