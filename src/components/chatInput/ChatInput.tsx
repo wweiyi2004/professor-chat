@@ -5,7 +5,6 @@ import clsx from 'clsx'
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useIsMobile } from '../../app/viewport.js'
 import { useTranslate } from '../../i18n/index.js'
-import type { ReasoningEffort } from '../../services/api/types.js'
 import { DEFAULT_API_BASE_URL } from '../../services/api/config.js'
 import { canUseModelSearch, modelProfileId, supportedReasoningEfforts } from '../../services/modelServices.js'
 import { ACCEPT, useUploads } from '../../services/attachments.js'
@@ -36,6 +35,7 @@ import { ensureModelCredential } from '../settings/settingsDialogState.js'
 import styles from './ChatInput.module.css'
 import { DraftAttachments } from './DraftAttachments.js'
 import { DragMask, useFileDrop } from './DragMask.js'
+import { EFFORT_LABELS, MobileComposerTools } from './MobileComposerTools.js'
 import { PromptPresets } from './PromptPresets.js'
 import { Spectrum } from './Spectrum.js'
 import { useVoiceInput } from './useVoiceInput.js'
@@ -45,12 +45,6 @@ import { VoiceButton } from './VoiceButton.js'
 export const ChatInput = memo(function ChatInput({ sessionId }: { sessionId: string | null }) {
   return <Input key={sessionId === null ? 'new' : `session:${sessionId}`} sessionId={sessionId} />
 })
-
-const EFFORT_LABELS: Record<ReasoningEffort, { zh: string; en: string }> = {
-  low: { zh: '低', en: 'Low' },
-  high: { zh: '高', en: 'High' },
-  max: { zh: '最大', en: 'Max' },
-}
 
 const Input = ({ sessionId }: { sessionId: string | null }) => {
   const t = useTranslate()
@@ -208,12 +202,26 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
     }
   }
 
-  const effortItems: MenuOption[] = supportedReasoningEfforts(service).map((lv) => ({
+  const efforts = supportedReasoningEfforts(service)
+  const effortItems: MenuOption[] = efforts.map((lv) => ({
     key: lv,
     label: zh ? `思考强度 · ${EFFORT_LABELS[lv].zh}` : `Effort · ${EFFORT_LABELS[lv].en}`,
     icon: lv === reasoningEffort ? <V2Icon name="check" size={14} /> : <span style={{ width: 14 }} />,
     onSelect: () => choose({ reasoningEffort: lv }),
   }))
+  const insertPrompt = (preset: string, name: string) => insertDraftPreset(draftKey, preset, name)
+  const uploadButton = capabilities.attachments ? (
+    <button
+      type="button"
+      className={clsx(styles.cBtn, styles.cBtnIconOnly)}
+      aria-label={t('uploadFile')}
+      title={t('uploadFile')}
+      disabled={importingHistory}
+      onClick={() => fileInputRef.current?.click()}
+    >
+      <V2Icon name="clip" size={15} />
+    </button>
+  ) : null
 
   return (
     <footer className={styles.composerZone}>
@@ -283,34 +291,33 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
             />
           )}
 
-          <div className={styles.composerBar}>
-            <div className={styles.composerControls}>
-              <input
-                ref={fileInputRef}
-                type="file"
-                multiple
-                accept={ACCEPT}
-                hidden
-                onChange={(event) => {
-                  const files = Array.from(event.target.files ?? [])
-                  event.target.value = ''
-                  void acceptFiles(files)
-                }}
+          <div className={clsx(styles.composerBar, isMobile && styles.composerBarMobile)}>
+            <input
+              ref={fileInputRef}
+              type="file"
+              multiple
+              accept={ACCEPT}
+              hidden
+              onChange={(event) => {
+                const files = Array.from(event.target.files ?? [])
+                event.target.value = ''
+                void acceptFiles(files)
+              }}
+            />
+            {isMobile ? (
+              <MobileComposerTools
+                zh={zh} uploadButton={uploadButton} onInsertPrompt={insertPrompt}
+                busy={importingHistory} streaming={streaming}
+                canGenerateImage={canGenerateImage} imageGeneration={imageGeneration}
+                thinkingOn={thinkingOn} thinkingLabel={thinkingLabel} reasoningEffort={reasoningEffort}
+                efforts={efforts} searchOn={searchOn} searchLabel={searchLabel} choose={choose}
               />
-              {capabilities.attachments ? <button
-                type="button"
-                className={clsx(styles.cBtn, styles.cBtnIconOnly)}
-                aria-label={t('uploadFile')}
-                title={t('uploadFile')}
-                disabled={importingHistory}
-                onClick={() => fileInputRef.current?.click()}
-              >
-                <V2Icon name="clip" size={15} />
-              </button> : null}
+            ) : <div className={styles.composerControls}>
+              {uploadButton}
 
               <PromptPresets
                 disabled={importingHistory}
-                onInsert={(preset, name) => insertDraftPreset(draftKey, preset, name)}
+                onInsert={insertPrompt}
               />
 
               {canGenerateImage ? (
@@ -374,7 +381,7 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
                   {searchLabel} · {searchOn ? (zh ? '开启' : 'On') : zh ? '关闭' : 'Off'}
                 </span>
               </button>
-            </div>
+            </div>}
 
             <div className={styles.composerRight}>
               {voice.available ? (

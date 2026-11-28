@@ -299,7 +299,97 @@
 .quoteDraft span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .quoteDraft button { background: transparent; border: 0; color: inherit; cursor: pointer; min-width: 40px; min-height: 40px; }
 @media (max-width: 600px) {
-  .composerControls .cBtn, .composerRight button, .thinkCluster, .thinkCluster .cBtn { min-height: 44px; }
-  .composerControls .cBtnIconOnly, .composerControls .compactButton, .composerRight button { min-width: 44px; }
   .instructionChip { min-height: 40px; }
+}
+
+.composerBarMobile,
+.composerBarMobile .composerRight {
+  gap: 2px;
+}
+
+.mobileControls {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.mobileControls > button,
+.composerBarMobile .composerRight button {
+  flex: none;
+  min-width: 44px;
+  min-height: 44px;
+}
+
+.mobileThinking,
+.mobileToolsButton {
+  gap: 4px;
+  justify-content: center;
+  padding-inline: 6px;
+}
+
+.mobileControls > .mobileThinking {
+  min-width: 76px;
+}
+
+.mobileToolsButton {
+  display: none;
+}
+
+.mobileControlsWithImage .mobileDirect {
+  display: none;
+}
+
+.mobileControlsWithImage .mobileToolsButton {
+  display: inline-flex;
+}
+
+@container composer (max-width: 330px) {
+  .mobileControls .mobileDirect { display: none; }
+  .mobileControls .mobileToolsButton { display: inline-flex; }
+}
+
+.mobilePanel {
+  width: 340px;
+  margin-inline: auto;
+  --modal-header-gap: 6px;
+}
+
+.mobilePanel > :first-child button {
+  min-width: 44px;
+  min-height: 44px;
+}
+
+.mobileOptions {
+  display: grid;
+  gap: 4px;
+}
+
+.mobileOption {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 4px 10px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  color: var(--ink);
+  background: transparent;
+  text-align: start;
+  font: inherit;
+  cursor: pointer;
+}
+
+.mobileOption[aria-pressed='true'] {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.mobileOption:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.mobileOption > span,
+.mobileCheck {
+  margin-inline-start: auto;
 }

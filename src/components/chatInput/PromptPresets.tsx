@@ -73,7 +73,7 @@ type DialogProps = {
   onInsert?: (text: string, name: string) => void
 }
 
-function PromptPresetDialog({ onClose, initialText, onInsert }: DialogProps) {
+export function PromptPresetDialog({ onClose, initialText, onInsert }: DialogProps) {
   const labels = copy[useSettings((state) => state.locale)]
   const { presets } = usePromptPresets()
   const [editor, setEditor] = useState<Editor | null>(

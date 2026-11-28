@@ -148,6 +148,13 @@ const initialReasoningEffort = (): ReasoningEffort => {
   return saved === 'low' || saved === 'max' ? saved : DEFAULT_REASONING_EFFORT
 }
 
+function initialThinking(): boolean {
+  const enabled = read(KEYS.thinking)
+  if (enabled === 'true' || enabled === 'false') { return enabled === 'true' }
+  const effort = read(KEYS.reasoningEffort)
+  return effort === 'low' || effort === 'high' || effort === 'max'
+}
+
 const initialModelServices = () => {
   try {
     const raw: unknown = JSON.parse(read(KEYS.modelServices) ?? '[]')
@@ -181,7 +188,9 @@ export const useSettings = create<Settings>(() => ({
   location: initialLocation(),
   themePreference: initialThemePreference(),
   ttsVoice: initialTtsVoice(),
-  thinking: read(KEYS.thinking) === 'true',
+  // Older versions saved the chosen effort without recording the associated switch.
+  // An explicitly saved off choice still wins; an untouched installation stays off.
+  thinking: initialThinking(),
   search: read(KEYS.search) === 'true',
   siderCollapsed: read(KEYS.siderCollapsed) === 'true',
 }))
@@ -215,7 +224,8 @@ export const resolveTurnOptions = (
   const requestedEffort = choices?.reasoningEffort ?? defaults?.reasoningEffort ?? state.reasoningEffort
   return {
     service,
-    thinking: service.capabilities.thinking && (choices?.thinking ?? defaults?.thinking ?? state.thinking),
+    thinking: service.capabilities.thinking &&
+      (choices?.thinking ?? defaults?.thinking ?? (defaults?.reasoningEffort ? true : state.thinking)),
     reasoningEffort: supportedReasoningEfforts(service).includes(requestedEffort) ? requestedEffort : 'high' as const,
     search: canUseModelSearch(service) && (choices?.search ?? defaults?.search ?? state.search),
     auxiliaryThinking: !service.capabilities.thinking && choices?.thinking === true,
@@ -519,6 +529,16 @@ export const setApiModel = (apiModel: ChatModel) => {
 export const setReasoningEffort = (reasoningEffort: ReasoningEffort) => {
   write(KEYS.reasoningEffort, reasoningEffort)
   useSettings.setState({ reasoningEffort })
+}
+
+export const setDefaultReasoning = (level: ReasoningEffort | 'off') => {
+  if (level === 'off') {
+    setThinking(false)
+    return
+  }
+  write(KEYS.reasoningEffort, level)
+  write(KEYS.thinking, 'true')
+  useSettings.setState({ reasoningEffort: level, thinking: true })
 }
 
 export const setThinking = (thinking: boolean) => {

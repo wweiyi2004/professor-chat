@@ -23,7 +23,7 @@ import {
   setTurnChoice,
   turnChoiceScope,
   setApiProtocol,
-  setReasoningEffort,
+  setDefaultReasoning,
   useSettings,
 } from '../../services/settings.js'
 import { useChatStore, getComposerOptions } from '../../services/chat/store.js'
@@ -207,13 +207,12 @@ export const DefaultModelSettings = () => {
             <div className={styles.sLabel}>{t('settingsReasoningEffort')}</div>
             <div className={styles.sDesc}>{t('settingsReasoningEffortDescription')}</div>
           </div>
-          <Select<ReasoningEffort>
+          <Select<ReasoningEffort | 'off'>
             ariaLabel={t('settingsReasoningEffort')}
             className={styles.modelSelect}
-            value={effort}
-            options={efforts.map((value) => ({ value, label: t(effortLabels[value]) }))}
-            onChange={setReasoningEffort}
-            disabled={efforts.length === 1}
+            value={settings.thinking ? effort : 'off'}
+            options={[{ value: 'off', label: zh ? '关闭' : 'Off' }, ...efforts.map((value) => ({ value, label: t(effortLabels[value]) }))]}
+            onChange={setDefaultReasoning}
           />
         </div>
       )}

@@ -302,11 +302,17 @@ const ProjectPageContent = ({ targetId }: { targetId: string | null }) => {
             </label>
             <label className={styles.sField}>
               <span>{zh ? '默认思考强度' : 'Default reasoning effort'}</span>
-              <select className={styles.sSelect} value={preferences.reasoningEffort ?? ''}
-                onChange={(event) => setPreferences({
-                  ...preferences, reasoningEffort: (event.target.value || undefined) as ReasoningEffort | undefined,
-                })}>
+              <select className={styles.sSelect}
+                value={preferences.thinking === false ? 'off' : preferences.reasoningEffort ?? (preferences.thinking ? settings.reasoningEffort : '')}
+                onChange={(event) => {
+                  const value = event.target.value as ReasoningEffort | 'off' | ''
+                  setPreferences({ ...preferences,
+                    thinking: value === '' ? undefined : value !== 'off',
+                    reasoningEffort: value === 'off' || value === '' ? undefined : value,
+                  })
+                }}>
                 <option value="">{zh ? '跟随全局' : 'Use app default'}</option>
+                <option value="off">{zh ? '关闭' : 'Off'}</option>
                 <option value="low">{zh ? '低' : 'Low'}</option>
                 <option value="high">{zh ? '高' : 'High'}</option>
                 <option value="max">{zh ? '最大' : 'Max'}</option>
