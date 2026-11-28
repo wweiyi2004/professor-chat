@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <link rel="icon" href="../brand/icon.png" />
+    <link rel="stylesheet" href="../styles.css" />
+    <title>下载最新正式版 · Professor Chat</title>
+  </head>
+  <body class="download-route">
+    <main class="resolver">
+      <a class="brand" href="../"
+        ><img src="../brand/avatar.webp" width="36" height="36" alt="" /><span
+          >Professor Chat</span
+        ></a
+      >
+      <h1>下载最新正式版</h1>
+      <p id="resolve-status" role="status">正在向 GitHub 核对当前正式版本…</p>
+      <a
+        class="button primary"
+        id="download-link"
+        href="https://github.com/wweiyi2004/professor-chat/releases/latest"
+        >前往最新 Release</a
+      >
+      <a class="back-home" href="../#download">返回平台选择</a>
+      <noscript><p>请从最新 Release 页面选择你设备对应的安装包。</p></noscript>
+    </main>
+    <script defer src="../releases.js"></script>
+    <script defer src="./resolve.js"></script>
+  </body>
+</html>

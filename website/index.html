@@ -1,0 +1,440 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#faf7f5" />
+    <meta
+      name="description"
+      content="Professor Chat 是 Windows 和 Android 的本地 AI 聊天工作区。上传文件、自定义提示词，在多个模型与对话分支间继续讨论。"
+    />
+    <meta property="og:title" content="Professor Chat · 本地 AI 聊天工作区" />
+    <meta
+      property="og:description"
+      content="让文件加入你的对话。探索 Windows 和 Android 的实际界面，下载最新正式版。"
+    />
+    <meta property="og:type" content="website" />
+    <meta
+      property="og:image"
+      content="https://blog.wweiyi.com/professor-chat/media/desktop-chat.webp"
+    />
+    <link rel="canonical" href="https://blog.wweiyi.com/professor-chat/" />
+    <link rel="icon" type="image/png" href="./brand/icon.png" />
+    <link
+      rel="preload"
+      as="font"
+      type="font/woff2"
+      crossorigin
+      href="./brand/fonts/display-zh.woff2"
+    />
+    <link rel="stylesheet" href="./styles.css" />
+    <title>Professor Chat · 本地 AI 聊天工作区</title>
+  </head>
+  <body>
+    <a class="skip" href="#main">跳到正文</a>
+    <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <symbol id="i-github" viewBox="0 0 24 24">
+        <path
+          fill="currentColor"
+          stroke="none"
+          d="M12 1.8a10.2 10.2 0 0 0-3.22 19.88c.51.1.7-.22.7-.49v-1.9c-2.87.62-3.48-1.22-3.48-1.22-.47-1.19-1.15-1.51-1.15-1.51-.94-.64.07-.63.07-.63 1.04.07 1.59 1.07 1.59 1.07.93 1.59 2.43 1.13 3.03.86.09-.67.36-1.13.66-1.39-2.29-.26-4.7-1.14-4.7-5.09 0-1.13.4-2.05 1.06-2.77-.1-.26-.46-1.31.1-2.73 0 0 .87-.28 2.83 1.06a9.8 9.8 0 0 1 5.16 0c1.97-1.34 2.83-1.06 2.83-1.06.56 1.42.2 2.47.1 2.73.66.72 1.06 1.64 1.06 2.77 0 3.96-2.41 4.82-4.71 5.08.37.32.7.95.7 1.92v2.8c0 .27.19.59.71.49A10.2 10.2 0 0 0 12 1.8Z"
+        />
+      </symbol>
+      <symbol id="i-download" viewBox="0 0 24 24">
+        <path d="M12 3v12m-4-4 4 4 4-4M5 15v4a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-4" />
+      </symbol>
+      <symbol id="i-sun" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="3.7" />
+        <path
+          d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4M17.6 6.4 19 5"
+        />
+      </symbol>
+      <symbol id="i-moon" viewBox="0 0 24 24">
+        <path d="M20 14.8A8.6 8.6 0 0 1 9.2 4 8.6 8.6 0 1 0 20 14.8Z" />
+      </symbol>
+      <symbol id="i-file" viewBox="0 0 24 24">
+        <path d="M6 3h8l4 4v14H6zM14 3v5h4M9 12h6m-6 4h6" />
+      </symbol>
+      <symbol id="i-tune" viewBox="0 0 24 24">
+        <path d="M3 7h7m4 0h7M3 17h11m4 0h3" />
+        <circle cx="12" cy="7" r="2" />
+        <circle cx="16" cy="17" r="2" />
+      </symbol>
+      <symbol id="i-branch" viewBox="0 0 24 24">
+        <circle cx="7" cy="5" r="2" />
+        <circle cx="17" cy="7" r="2" />
+        <circle cx="7" cy="19" r="2" />
+        <path d="M7 7v10m0-2c0-4 10 1 10-6" />
+      </symbol>
+      <symbol id="i-win" viewBox="0 0 24 24">
+        <path
+          fill="currentColor"
+          stroke="none"
+          d="M2 4.8l8-1.1v8H2zm9.7-1.4L22 2v9.7H11.7zM2 13.2h8V21l-8-1.1zm9.7 0H22V23l-10.3-1.5z"
+        />
+      </symbol>
+      <symbol id="i-android" viewBox="0 0 24 24">
+        <path d="m6.5 5-1.7-2.4m12.7 2.4 1.7-2.4" />
+        <path fill="currentColor" stroke="none" d="M2 15a10 10 0 0 1 20 0v2H2z" />
+        <circle cx="7.8" cy="12.5" r=".9" fill="var(--eye,#fff)" stroke="none" />
+        <circle cx="16.2" cy="12.5" r=".9" fill="var(--eye,#fff)" stroke="none" />
+      </symbol>
+      <symbol id="i-book" viewBox="0 0 24 24">
+        <path
+          d="M3 5c3-1 6-.8 9 1.3C15 4.2 18 4 21 5v14c-3-1-6-.8-9 1.3C9 18.2 6 18 3 19zM12 6.4v14"
+        />
+      </symbol>
+      <symbol id="i-repeat" viewBox="0 0 24 24">
+        <path d="M19.5 9.5A8 8 0 1 0 20 15m-.5-11v5.5H14" />
+      </symbol>
+      <symbol id="i-expand" viewBox="0 0 24 24">
+        <path d="M4 9V4h5m6 0h5v5M4 15v5h5m11-5v5h-5" />
+      </symbol>
+      <symbol id="i-close" viewBox="0 0 24 24"><path d="m5 5 14 14M19 5 5 19" /></symbol>
+      <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16" /></symbol>
+    </svg>
+    <header class="site-header">
+      <div class="shell masthead">
+        <a class="brand" href="#main" aria-label="Professor Chat 首页"
+          ><img src="./brand/avatar.webp" width="38" height="38" alt="" /><span
+            >Professor Chat</span
+          ></a
+        >
+        <nav id="site-nav" aria-label="站点导航">
+          <a href="#workspace">工作区</a><a href="#gallery">界面预览</a><a href="#download">下载</a
+          ><a href="#help">帮助</a>
+        </nav>
+        <div class="header-tools">
+          <button class="round mode" type="button" aria-label="切换深色主题" title="切换深色主题">
+            <svg><use href="#i-moon" /></svg></button
+          ><a class="repo" href="https://github.com/wweiyi2004/professor-chat"
+            ><svg><use href="#i-github" /></svg><span>GitHub</span></a
+          ><button
+            class="round menu-toggle"
+            aria-label="展开导航"
+            aria-controls="site-nav"
+            aria-expanded="false"
+          >
+            <svg><use href="#i-menu" /></svg>
+          </button>
+        </div>
+      </div>
+      <div class="scroll-progress" aria-hidden="true"></div>
+    </header>
+    <main id="main">
+      <section class="hero shell" aria-labelledby="hero-title">
+        <div class="hero-copy">
+          <a class="release-tag" href="https://github.com/wweiyi2004/professor-chat/releases/latest"
+            ><span class="release-glyph"></span><strong data-version>最新正式版</strong
+            ><span class="tag-rule"></span><span>开源 AI 工作区</span></a
+          >
+          <h1 id="hero-title">
+            <span>让文件加入</span><span class="ink">你的对话<span class="punct">。</span></span>
+          </h1>
+          <p class="intro">
+            上传文档、表格和图片，用自己的提示词提问。换一个模型，仍能沿着原来的讨论继续。
+          </p>
+          <div class="hero-actions">
+            <a class="button primary" href="#download"
+              ><svg><use href="#i-download" /></svg>下载 Professor Chat</a
+            ><a class="button quiet" href="#gallery"
+              ><svg><use href="#i-book" /></svg>看实际界面</a
+            >
+          </div>
+          <p class="platforms">
+            <span
+              ><svg><use href="#i-win" /></svg>Windows</span
+            ><span
+              ><svg><use href="#i-android" /></svg>Android</span
+            ><span class="local-note">本地保存会话</span>
+          </p>
+        </div>
+        <div class="demo" id="demo">
+          <div class="stage" data-mode="file">
+            <div class="stage-grid" aria-hidden="true"></div>
+            <i class="orbit orbit-a" aria-hidden="true"></i
+            ><i class="orbit orbit-b" aria-hidden="true"></i>
+            <div class="stage-top">
+              <span><i></i> 工作区演示</span><span>示例数据</span>
+            </div>
+            <div class="scene">
+              <div class="paper-back back-two" aria-hidden="true"></div>
+              <div class="paper-back back-one" aria-hidden="true"></div>
+              <div class="paper" id="demo-panel" role="tabpanel" aria-labelledby="demo-file">
+                <div class="paper-head">
+                  <span class="paper-type">CSV</span
+                  ><span class="paper-name">周末书店活动.csv</span>
+                </div>
+                <div class="paper-body">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>活动</th>
+                        <th>报名人数</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr>
+                        <td>周六读书会</td>
+                        <td>18</td>
+                      </tr>
+                      <tr>
+                        <td>周日插画课</td>
+                        <td>12</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+              <div class="chat-note">
+                <div class="note-head">
+                  <img src="./brand/avatar.webp" width="25" height="25" alt="" /><strong
+                    >Professor Chat</strong
+                  ><button class="replay" aria-label="重播示例回复" title="重播示例回复">
+                    <svg><use href="#i-repeat" /></svg>
+                  </button>
+                </div>
+                <p id="demo-answer">两场活动共 30 人报名。周六读书会 18 人，周日插画课 12 人。</p>
+              </div>
+              <img
+                class="companion"
+                src="./brand/reading-companion.webp"
+                width="640"
+                height="547"
+                alt=""
+                fetchpriority="high"
+              />
+            </div>
+          </div>
+          <div class="demo-tabs" role="tablist" aria-label="切换工作区演示">
+            <button
+              id="demo-file"
+              role="tab"
+              aria-selected="true"
+              aria-controls="demo-panel"
+              data-demo="file"
+            >
+              <svg><use href="#i-file" /></svg>读文件</button
+            ><button
+              id="demo-instruction"
+              role="tab"
+              aria-selected="false"
+              aria-controls="demo-panel"
+              tabindex="-1"
+              data-demo="instruction"
+            >
+              <svg><use href="#i-tune" /></svg>设指令</button
+            ><button
+              id="demo-branch"
+              role="tab"
+              aria-selected="false"
+              aria-controls="demo-panel"
+              tabindex="-1"
+              data-demo="branch"
+            >
+              <svg><use href="#i-branch" /></svg>换分支
+            </button>
+          </div>
+        </div>
+      </section>
+      <section id="workspace" class="workspace">
+        <div class="shell">
+          <div class="section-intro reveal">
+            <p class="section-label"><span></span>工作区</p>
+            <h2>从一份文件，<br class="mobile-only" />到一次完整讨论。</h2>
+          </div>
+          <div class="features">
+            <article class="feature reveal">
+              <div class="feature-icon">
+                <svg><use href="#i-file" /></svg>
+              </div>
+              <h3>看清模型读到了什么</h3>
+              <p>上传 PDF、Word、Excel 或图片，在附件卡片查看读取范围。文件就绪后再发送。</p>
+            </article>
+            <article class="feature reveal">
+              <div class="feature-icon lilac">
+                <svg><use href="#i-tune" /></svg>
+              </div>
+              <h3>用自己的方式提问</h3>
+              <p>把常用提问存为模板。第一轮就能设好会话指令，也可以只为这一次暂停它。</p>
+            </article>
+            <article class="feature reveal">
+              <div class="feature-icon sage">
+                <svg><use href="#i-branch" /></svg>
+              </div>
+              <h3>回到想读的那一轮</h3>
+              <p>从大纲跳到问题或章节，暂停跟随慢慢读。选中一句话，在新提问里引用它。</p>
+            </article>
+          </div>
+        </div>
+      </section>
+      <section id="gallery" class="gallery">
+        <div class="shell">
+          <div class="gallery-heading reveal">
+            <div>
+              <p class="section-label"><span></span>实际界面</p>
+              <h2>两个屏幕，<br />同一套工作区。</h2>
+            </div>
+            <p>在桌面并排阅读文件与回答，<br />在手机上按轮次回看讨论。</p>
+          </div>
+          <div class="gallery-layout reveal">
+            <figure class="preview" id="screen-panel" role="tabpanel" aria-labelledby="screen-chat">
+              <div class="preview-viewport">
+                <img
+                  id="screen-image"
+                  src="./media/desktop-chat.webp"
+                  alt="Professor Chat 桌面对话界面，展示文件与结构化回答"
+                  loading="lazy"
+                  decoding="async"
+                />
+              </div>
+              <figcaption>
+                <span id="screen-caption">Windows · 文件对话</span
+                ><button type="button" class="zoom" aria-label="放大当前截图">
+                  <svg><use href="#i-expand" /></svg>放大
+                </button>
+              </figcaption>
+            </figure>
+            <div
+              class="screen-tabs"
+              role="tablist"
+              aria-label="选择产品截图"
+              aria-orientation="vertical"
+            >
+              <button
+                id="screen-chat"
+                role="tab"
+                aria-controls="screen-panel"
+                aria-selected="true"
+                data-screen="chat"
+              >
+                <span>桌面对话</span><small>文件、消息与模型选择</small>
+              </button>
+              <button
+                id="screen-home"
+                role="tab"
+                aria-controls="screen-panel"
+                aria-selected="false"
+                tabindex="-1"
+                data-screen="home"
+              >
+                <span>桌面工作台</span><small>项目、素材库与新提问</small>
+              </button>
+              <button
+                id="screen-mobile"
+                role="tab"
+                aria-controls="screen-panel"
+                aria-selected="false"
+                tabindex="-1"
+                data-screen="mobile"
+              >
+                <span>Android 首页</span><small>单手输入和快捷工具</small>
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+      <section id="download" class="downloads shell">
+        <div class="download-heading reveal">
+          <div>
+            <p class="section-label"><span></span>下载</p>
+            <h2>下载 Professor Chat</h2>
+          </div>
+          <a
+            class="release-text"
+            href="https://github.com/wweiyi2004/professor-chat/releases/latest"
+            >最新正式版 <b data-version></b
+          ></a>
+        </div>
+        <div class="download-grid">
+          <article class="download-card reveal">
+            <div class="os-mark">
+              <svg><use href="#i-win" /></svg>
+            </div>
+            <div>
+              <h3>Windows</h3>
+              <p>x64 桌面安装程序 <span data-size="windows"></span></p>
+            </div>
+            <a class="button primary" href="./download/?platform=windows"
+              ><svg><use href="#i-download" /></svg>下载 Windows 版</a
+            >
+          </article>
+          <article class="download-card reveal">
+            <div class="os-mark android">
+              <svg><use href="#i-android" /></svg>
+            </div>
+            <div>
+              <h3>Android</h3>
+              <p>ARM64 手机与平板 <span data-size="android"></span></p>
+            </div>
+            <a class="button primary" href="./download/?platform=android"
+              ><svg><use href="#i-download" /></svg>下载 Android 版</a
+            >
+          </article>
+        </div>
+        <div class="download-extra">
+          <a href="./download/?platform=emulator">Android x86_64 模拟器包</a><span>·</span
+          ><a href="https://github.com/wweiyi2004/professor-chat/releases/latest"
+            >发布说明与 SHA-256 校验值</a
+          >
+        </div>
+      </section>
+      <section id="help" class="help">
+        <div class="shell help-layout">
+          <div class="section-intro reveal">
+            <p class="section-label"><span></span>帮助</p>
+            <h2>常见问题</h2>
+          </div>
+          <div class="questions reveal">
+            <details>
+              <summary>第一次打开，怎样接入模型？</summary>
+              <p>
+                在「设置 → 模型与服务」选择 API Key 或订阅账号。自定义 API
+                可以自动读取模型目录；订阅服务按各自支持的方式授权。
+              </p>
+            </details>
+            <details>
+              <summary>我的文件和对话保存在哪里？</summary>
+              <p>
+                会话、草稿和附件原件保存在本机。发送提问时，与你选择的模型服务共享本轮请求所需的内容。可以在「存储与备份」导出或恢复工作区。
+              </p>
+            </details>
+            <details>
+              <summary>安装后怎样获取更新？</summary>
+              <p>
+                在「设置 →
+                版本与更新」检查发布版本。兼容的签名界面更新可以在应用内加载；需要新版原生组件时，应用会提供对应平台的安装包。
+              </p>
+            </details>
+          </div>
+        </div>
+      </section>
+    </main>
+    <footer class="site-footer">
+      <div class="shell">
+        <a class="brand" href="#main"
+          ><img src="./brand/avatar.webp" width="31" height="31" alt="" /><span
+            >Professor Chat</span
+          ></a
+        >
+        <nav aria-label="项目链接">
+          <a href="https://github.com/wweiyi2004/professor-chat">源代码</a
+          ><a href="https://github.com/wweiyi2004/professor-chat/issues">反馈问题</a
+          ><a href="https://github.com/wweiyi2004/professor-chat/blob/main/LICENSE">MIT 许可</a>
+        </nav>
+      </div>
+    </footer>
+    <dialog class="lightbox" aria-label="界面截图大图">
+      <div class="lightbox-bar">
+        <strong id="zoom-caption">界面截图</strong
+        ><button type="button" class="round close-lightbox" aria-label="关闭大图">
+          <svg><use href="#i-close" /></svg>
+        </button>
+      </div>
+      <img id="zoom-image" alt="" />
+    </dialog>
+    <script defer src="./releases.js"></script>
+    <script defer src="./app.js"></script>
+  </body>
+</html>

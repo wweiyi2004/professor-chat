@@ -2,6 +2,8 @@
 
 Professor Chat 是面向 Windows 和 Android 的本地 AI 聊天工作区。可以在一个会话中切换模型，上传文档、表格和图片，保存提示词，并按轮次找回提问、回答及其分支。
 
+[产品官网与交互演示](https://blog.wweiyi.com/professor-chat/) · [下载最新正式版](https://blog.wweiyi.com/professor-chat/#download)
+
 ## 安装
 
 从 [GitHub Releases](https://github.com/wweiyi2004/professor-chat/releases/latest) 下载与你的设备匹配的文件。
