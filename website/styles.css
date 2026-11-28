@@ -1521,3 +1521,20 @@ h2 {
     height: clamp(350px, 62svh, 550px);
   }
 }
+@media (min-width: 761px) and (max-width: 950px) {
+  .stage {
+    min-height: 345px;
+  }
+  .paper table th,
+  .paper table td {
+    padding-block: 2px;
+  }
+  .chat-note {
+    bottom: 6%;
+  }
+}
+@media (max-width: 510px) {
+  .stage {
+    min-height: clamp(276px, 77vw, 320px);
+  }
+}

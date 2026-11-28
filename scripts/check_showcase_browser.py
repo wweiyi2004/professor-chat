@@ -1,6 +1,5 @@
 """Smoke-test local or published product pages in Chromium without downloading installers."""
 import argparse
-import json
 import re
 from pathlib import Path
 from urllib.parse import urljoin
@@ -21,6 +20,12 @@ def test(browser, base, output):
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
         output.mkdir(parents=True, exist_ok=True)
         page.screenshot(path=str(output / f"hero-{width}.png"))
+        page.locator(".paper table").scroll_into_view_if_needed()
+        assert page.locator(".paper tbody td").evaluate_all("""cells=>cells.every(cell=>{
+          const range=document.createRange(); range.selectNodeContents(cell)
+          const r=range.getBoundingClientRect()
+          return cell.contains(document.elementFromPoint(r.left+r.width/2, r.top+r.height/2))
+        })"""), "The artwork or response panel obscures the source table"
         page.get_by_role("tab", name="设指令").click()
         assert page.get_by_text("活动简报模板").is_visible()
         page.get_by_role("tab", name="设指令").press("ArrowRight")
