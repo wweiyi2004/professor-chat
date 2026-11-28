@@ -1,3 +1,4 @@
+import type { MessageQuote } from '../chat/types.js'
 import { readArchive, readEntry } from '../chat/history/zipReader.js'
 import { writeArchive } from '../chat/history/zipWriter.js'
 
@@ -14,7 +15,18 @@ export class WorkspaceError extends Error {
   }
 }
 
+function validQuote(value: unknown): boolean {
+  if (value === undefined) { return true }
+  if (!value || typeof value !== 'object') { return false }
+  const q = value as Partial<MessageQuote>
+  return typeof q.messageId === 'string' && Boolean(q.messageId) &&
+    typeof q.sessionId === 'string' && Boolean(q.sessionId) &&
+    typeof q.text === 'string' && Boolean(q.text.trim()) && typeof q.turn === 'number' && Number.isInteger(q.turn) && q.turn > 0 &&
+    (q.blockIndex === undefined || (Number.isInteger(q.blockIndex) && q.blockIndex >= 0))
+}
+
 export type WorkspaceMessage = {
+  quote?: MessageQuote
   id: string
   parentId: string | null
   role: 'user' | 'assistant'
@@ -223,7 +235,8 @@ const validateSnapshot = async (snapshot: WorkspaceSnapshot) => {
       if (message.parentId !== null && !byId.has(message.parentId)) {
         throw new WorkspaceError('link')
       }
-      if (message.role === 'user' && !message.text.trim()) {
+      if (!validQuote(message.quote)) { throw new WorkspaceError('damaged') }
+      if (message.role === 'user' && !message.text.trim() && !message.quote) {
         throw new WorkspaceError('damaged')
       }
       if (message.role === 'user' && (message.model || message.sessionInstruction)) {
@@ -252,6 +265,7 @@ const validateSnapshot = async (snapshot: WorkspaceSnapshot) => {
         if (!isRecord(session) || !Array.isArray(session.messages)) {throw new WorkspaceError('damaged')}
         for (const message of session.messages) {
           if (message.role !== 'user') {continue}
+          if (!validQuote(message.quote)) {throw new WorkspaceError('damaged')}
           for (const attachment of message.files) {
             // Legacy history imports can explicitly retain a name without a local original.
             if ((attachment.serverId || attachment.mimeType) && !chatFiles.has(attachment.id)) {

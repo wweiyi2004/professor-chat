@@ -194,3 +194,40 @@
   background: var(--accent-soft);
   color: var(--accent);
 }
+
+.turnRow {
+  flex: none;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--canvas);
+  overflow: hidden;
+}
+.turnRow.cardActive { border-color: var(--accent-line); background: var(--accent-soft); }
+.turnLink {
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 14px;
+  text-align: start;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 550;
+  overflow-wrap: anywhere;
+}
+.turnNumber { color: var(--accent); font-size: 12px; white-space: nowrap; }
+.sectionsToggle {
+  display: block; margin: 0 12px 4px; padding: 3px 6px;
+  border: 0; border-radius: var(--r-sm); background: transparent;
+  color: var(--ink-secondary); font: inherit; font-size: 12px; cursor: pointer;
+}
+.sectionsToggle::before { content: '▸ '; }
+.sectionsToggle[aria-expanded=true]::before { content: '▾ '; }
+.headingList { margin: 0; padding: 0 12px 6px; display: flex; flex-wrap: wrap; gap: 3px; list-style: none; }
+.headingList button { padding: 5px 8px; border: 0; background: transparent; cursor: pointer; border-radius: var(--r-sm); text-align: start; color: var(--ink-secondary); font: inherit; font-size: 12px; overflow-wrap: anywhere; }
+.turnLink:hover, .headingList button:hover { background: var(--hover); color: var(--accent); }
+@media (max-width: 600px) { .headingList button { min-height: 40px; } }

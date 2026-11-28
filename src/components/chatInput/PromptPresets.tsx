@@ -70,7 +70,7 @@ type Editor = { id?: string; name: string; text: string }
 type DialogProps = {
   onClose: () => void
   initialText?: string
-  onInsert?: (text: string) => void
+  onInsert?: (text: string, name: string) => void
 }
 
 function PromptPresetDialog({ onClose, initialText, onInsert }: DialogProps) {
@@ -177,7 +177,7 @@ function PromptPresetDialog({ onClose, initialText, onInsert }: DialogProps) {
               <Button
                 size="s"
                 onClick={() => {
-                  onInsert?.(preset.text)
+                  onInsert?.(preset.text, preset.name)
                   onClose()
                 }}
               >
@@ -216,7 +216,7 @@ export function PromptPresets({
   onInsert,
 }: {
   disabled: boolean
-  onInsert: (text: string) => void
+  onInsert: (text: string, name: string) => void
 }) {
   const [open, setOpen] = useState(false)
   const labels = copy[useSettings((state) => state.locale)]

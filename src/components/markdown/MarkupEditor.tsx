@@ -38,10 +38,12 @@ export function MarkupEditor({
   initial,
   format,
   onClose,
+  initialCodingAssistant = false,
 }: {
   initial: string
   format: string
   onClose: () => void
+  initialCodingAssistant?: boolean
 }) {
   const zh = useSettings((s) => s.locale === 'zh-CN')
   const [source, setSource] = useState(initial),
@@ -53,7 +55,7 @@ export function MarkupEditor({
     [busy, setBusy] = useState(false),
     [status, setStatus] = useState('')
   const [session] = useState(createId)
-  const [showCode, setShowCode] = useState(false)
+  const [showCode, setShowCode] = useState(initialCodingAssistant)
   const editor = useRef<HTMLTextAreaElement>(null)
   const live = useRef(true)
   useEffect(() => {

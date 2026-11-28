@@ -1,3 +1,4 @@
+import { questionText } from './types.js'
 import type {
   AssistantBlockParam,
   FileBlockParam,
@@ -215,8 +216,9 @@ const isUsableReply = (message: Message): message is AssistantMessage =>
   getReplyText(message) !== ''
 
 /** 有文件时用内容块数组：先文件后文本，文件按 Files API 的 file_id 引用 */
-const toUserParam = ({ content, files }: UserMessage): MessageParam => {
-  const blocks = toFileBlocks(files)
+const toUserParam = (message: UserMessage): MessageParam => {
+  const content = questionText(message)
+  const blocks = toFileBlocks(message.files)
   return blocks.length === 0
     ? { role: 'user', content }
     : {
@@ -336,7 +338,7 @@ export const toRequestMessages = (
   }
   for (const [user, reply] of getContextRounds(history)) {
     // 历史提问没有文字、附件也都没有 serverId 时，提问为空，连同回答一起省略。
-    if (!user.content && toFileBlocks(user.files).length === 0) {
+    if (!user.content && !user.quote && toFileBlocks(user.files).length === 0) {
       continue
     }
     appendReminder(reply.latestReminder)

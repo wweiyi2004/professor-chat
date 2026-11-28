@@ -16,7 +16,7 @@ use tauri_plugin_opener::OpenerExt;
 use tokio::{
     io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
     net::TcpListener,
-    sync::Mutex,
+    sync::{Mutex, watch},
     time::timeout,
 };
 
@@ -62,10 +62,20 @@ const ISSUER: &str = "https://auth.openai.com";
 const TOKEN: &str = "https://auth.openai.com/api/accounts/oauth/token";
 const SCOPE: &str = "openid profile email offline_access resource.invoke chatgpt.tokens.use.direct";
 
-#[derive(Default)]
 pub struct LoginState {
     login: Mutex<()>,
     vault: Mutex<()>,
+    cancellations: watch::Sender<Option<String>>,
+}
+
+impl Default for LoginState {
+    fn default() -> Self {
+        Self {
+            login: Mutex::new(()),
+            vault: Mutex::new(()),
+            cancellations: watch::channel(None).0,
+        }
+    }
 }
 
 pub(crate) fn is_profile(id: Option<&str>) -> bool {
@@ -344,18 +354,34 @@ async fn callback(
 pub async fn chatgpt_login<R: Runtime>(
     app: AppHandle<R>,
     service_id: Option<String>,
+    request_id: Option<String>,
 ) -> Result<(), String> {
     let key = slot(service_id.as_deref())?;
     let state = app.state::<LoginState>();
-    let _login = state
-        .login
-        .try_lock()
-        .map_err(|_| "A ChatGPT sign-in is already open")?;
+    let _login = state.login.try_lock().map_err(|_| "A ChatGPT sign-in is already open")?;
+    if let Some(id) = request_id {
+        let mut cancellations = state.cancellations.subscribe();
+        tokio::select! {
+            biased;
+            _ = cancellations.wait_for(|value| value.as_ref() == Some(&id)) => Err("ChatGPT sign-in cancelled".into()),
+            result = complete_login(&app, &key, &state) => result,
+        }
+    } else {
+        complete_login(&app, &key, &state).await
+    }
+}
+
+#[tauri::command]
+pub fn chatgpt_cancel_login(state: tauri::State<'_, LoginState>, request_id: String) {
+    state.cancellations.send_replace(Some(request_id));
+}
+
+async fn complete_login<R: Runtime>(app: &AppHandle<R>, key: &str, state: &LoginState) -> Result<(), String> {
     let previous = {
         let _guard = state.vault.lock().await;
-        load(&app, &key)?
+        load(app, key)?
     };
-    let host = host_id(&app)?;
+    let host = host_id(app)?;
     let verifier = B64.encode(random::<32>()?);
     let nonce = B64.encode(random::<32>()?);
     let csrf = B64.encode(random::<32>()?);
@@ -410,7 +436,7 @@ pub async fn chatgpt_login<R: Runtime>(
             .filter(|s| !s.is_empty() && s != "dynamic_agent_client")
             .ok_or("Missing issued client ID")?,
     };
-    let api = client(&app);
+    let api = client(app);
     let result = tokens(
         &api,
         &[
@@ -431,8 +457,8 @@ pub async fn chatgpt_login<R: Runtime>(
     }
     let _guard = state.vault.lock().await;
     save(
-        &app,
-        &key,
+        app,
+        key,
         &Session {
             client_id,
             subject,
@@ -544,7 +570,7 @@ pub async fn chatgpt_logout<R: Runtime>(
             .send()
             .await
             .map_err(|e| e.without_url().to_string())?;
-        if !response.status().is_success() {
+        if !response.status().is_success() && response.status().as_u16() != 401 {
             return Err(format!(
                 "ChatGPT revocation returned HTTP {}",
                 response.status().as_u16()

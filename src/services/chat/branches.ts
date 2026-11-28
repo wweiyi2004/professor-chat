@@ -115,3 +115,28 @@ export const selectVersion = (original: Session, messageId: string): Session => 
     ),
   }
 }
+
+/** Select every ancestor of a search or quote target without disturbing sibling histories. */
+export function selectPathToMessage(original: Session, messageId: string): Session {
+  if (getVisibleMessages(original).some((message) => message.id === messageId)) { return original }
+  const session = normalizeSession(original)
+  const byId = new Map(session.messages.map((message) => [message.id, message]))
+  const edges = new Map<string, string>()
+  let child = byId.get(messageId)
+  while (child?.parentId) {
+    if (edges.has(child.parentId)) { return original }
+    edges.set(child.parentId, child.id)
+    child = byId.get(child.parentId)
+  }
+  if (!child || child.parentId !== null) { return original }
+  return {
+    ...session,
+    rootMessageId: child.id,
+    messages: session.messages.map((message) => {
+      const selectedChildId = edges.get(message.id)
+      return selectedChildId && message.selectedChildId !== selectedChildId
+        ? { ...message, selectedChildId }
+        : message
+    }),
+  }
+}

@@ -1,3 +1,5 @@
+import { TurnNavigator } from '../messages/TurnNavigator.js'
+import { visibleLibraryAssets } from '../../services/project/assetScope.js'
 import clsx from 'clsx'
 import { useIsMobile } from '../../app/viewport.js'
 import { useTranslate } from '../../i18n/index.js'
@@ -56,7 +58,7 @@ export const TopBar = ({
 
   const scopedFileCount = activeProject
     ? assets.filter((a) => a.projectId === activeProject.id).length
-    : assets.length
+    : visibleLibraryAssets(assets, activeId, effectiveProjectId ?? null).filter(asset => asset.projectId === null).length
 
   const title =
     activeView === 'library'
@@ -172,6 +174,7 @@ export const TopBar = ({
             </>
           ) : null}
           <h1 className={styles.crumbTitle}>{title}</h1>
+          {activeView === 'chat' && session && <TurnNavigator sessionId={session.id} zh={zh} />}
         </div>
       </div>
 

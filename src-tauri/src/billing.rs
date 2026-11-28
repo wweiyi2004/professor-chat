@@ -5,7 +5,7 @@ use std::time::Duration;
 use tauri::{AppHandle, Runtime, State};
 use tauri_plugin_http::reqwest::{Client, Url};
 
-fn control_slot(id: &str, runtime: &str) -> String {
+pub(crate) fn control_slot(id: &str, runtime: &str) -> String {
     format!(
         "private:billing-{:x}",
         Sha256::digest(format!("{id}\0{runtime}").as_bytes())

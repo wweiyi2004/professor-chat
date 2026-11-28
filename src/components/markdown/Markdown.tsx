@@ -1,6 +1,6 @@
 import { memo, useMemo } from 'react'
 import type { Source } from '../../services/chat/view.js'
-import { toMdAst } from '../../services/markdown/parse.js'
+import { createStreamingParser } from '../../services/markdown/streaming.js'
 import { useScrollToBottom } from '../messages/scrollContext.js'
 import { MarkdownAstRenderer } from './MarkdownAstRenderer.js'
 import { useThrottleMarkdownRender } from './useThrottleMarkdownRender.js'
@@ -27,10 +27,11 @@ export const Markdown = memo(function Markdown({
   sources?: Source[]
 }) {
   const scrollToBottom = useScrollToBottom()
+  const parse = useMemo(() => createStreamingParser(), [])
   const throttledMarkdown = useThrottleMarkdownRender(content, loading)
   const ast = useMemo(
-    () => (throttledMarkdown ? toMdAst(throttledMarkdown, { sources, disableLink }) : null),
-    [throttledMarkdown, sources, disableLink]
+    () => (throttledMarkdown ? parse(throttledMarkdown, { sources, disableLink }, loading) : null),
+    [throttledMarkdown, sources, disableLink, parse, loading]
   )
   return ast ? (
     <MarkdownAstRenderer

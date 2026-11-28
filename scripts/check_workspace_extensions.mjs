@@ -20,7 +20,8 @@ assert.deepEqual(validateWorkbench(JSON.parse(JSON.stringify(useWorkbench.getSta
 assert.throws(()=>validateWorkbench({...useWorkbench.getState().data,characters:[{name:4}]}))
 const {catalogCapabilities}=await load('api/modelCapabilities')
 assert.deepEqual(catalogCapabilities({architecture:{input_modalities:['text','image']},supported_parameters:['reasoning'],supported_tools:['web_search']}),{deepSeek:false,attachments:true,thinking:true,vision:true,search:true})
-assert.equal(catalogCapabilities({id:'gemini-guess'}).vision,false)
+assert.equal(catalogCapabilities({id:'gemini-guess'}).vision,undefined)
+assert.equal(catalogCapabilities({input_modalities:['text']}).vision,false)
 const {embedFiles}=await load('chat/inlineAttachments')
 const {toChatCompletionRequest,toResponsesRequest}=await load('api/protocolRequests')
 const {toGeminiRequest}=await load('api/gemini')
@@ -28,7 +29,7 @@ const signal=new AbortController().signal
 const files=[{id:'i',name:'source.png',isImage:true,mimeType:'image/png'},{id:'t',name:'notes.txt',isImage:false,mimeType:'text/plain'}]
 const msg={role:'user',content:files.map(f=>({type:f.isImage?'image':'document',source:{type:'file',file_id:'local:'+f.id}}))}
 const read=async id=>id==='i'?new Blob([Uint8Array.of(1,2,3)],{type:'image/png'}):new Blob(['paper text'],{type:'text/plain'})
-await assert.rejects(embedFiles([structuredClone(msg)],files,read,false,signal),/Image input/)
+await assert.rejects(embedFiles([structuredClone(msg)],files,read,false,signal),/source\.png.*image input/i)
 const messages=[structuredClone(msg)]
 await embedFiles(messages,files,read,true,signal)
 const body={model:'fixture',system:'global',messages,tools:[],standardApi:true}

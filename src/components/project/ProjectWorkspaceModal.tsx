@@ -6,14 +6,11 @@ import {
   confirmWorkspaceMemory,
   createWorkspaceProject,
   dismissWorkspaceMemory,
-  getWorkspaceSessionOutline,
   importWorkspaceAsset,
   planProjectTurnContext,
   projectCore,
   proposeWorkspaceMemory,
   readWorkspaceAssetBytes,
-  removeWorkspaceAsset,
-  removeWorkspaceProject,
   runWorkspaceSearch,
   selectActiveProject,
   setContextBudgetTokens,
@@ -30,6 +27,10 @@ import { saveLocalBlob, shareOrCopyText } from '../../utils/saveLocalFile.js'
 import { Button } from '../base/Button.js'
 import { Modal } from '../base/Modal.js'
 import { showToast } from '../base/toastState.js'
+import { DeleteWorkspaceItemButton } from './DeleteWorkspaceItemButton.js'
+import { useTurnIndicator } from '../messages/TurnNavigator.js'
+import { buildReplyView } from '../../services/chat/view.js'
+import { buildSessionOutline } from '../../services/project/search.js'
 import { openAssetPreview } from '../search/assetPreview.js'
 import {
   closeProjectModal,
@@ -164,6 +165,10 @@ const ProjectWorkspaceContent = ({
   const [memBody, setMemBody] = useState('')
   const [budgetDraft, setBudgetDraft] = useState(String(budgetTokens))
   const [searchQuery, setSearchQuery] = useState('')
+  const [outlineQuery, setOutlineQuery] = useState('')
+  const [expandedTurn, setExpandedTurn] = useState<number | null>()
+  const currentTurn = useTurnIndicator((p) => p.sessionId === activeId ? p.turn : 0)
+  const zh = labels === copy['zh-CN']
   const [searchAll, setSearchAll] = useState(false)
   const [searchSessions, setSearchSessions] = useState<Session[]>([])
   const fileRef = useRef<HTMLInputElement>(null)
@@ -226,7 +231,7 @@ const ProjectWorkspaceContent = ({
 
   const budgetPlan = useMemo(() => {
     void assetsRevision
-    if (!session) {
+    if (tab !== 'memories' || !session) {
       return null
     }
     return planProjectTurnContext({
@@ -234,13 +239,18 @@ const ProjectWorkspaceContent = ({
       effectiveInstruction: session.systemInstruction,
       currentUserPrompt: searchQuery.trim() || 'summary',
     })
-  }, [assetsRevision, session, searchQuery])
+  }, [assetsRevision, session, searchQuery, tab])
 
-  const outline = useMemo(() => (session ? getWorkspaceSessionOutline(session) : []), [session])
+  const outline = useMemo(() => tab === 'outline' && session
+    ? buildSessionOutline(session, (reply) => buildReplyView(reply, reply.status === 'streaming').answer?.markdown ?? '')
+    : [], [session, tab])
+  const term = outlineQuery.trim().toLocaleLowerCase()
+  const visibleOutline = outline.map((node, index) => ({ node, turn: index + 1 })).filter(({ node, turn }) =>
+    !term || term === String(turn) || (node.title + ' ' + node.children.map((child) => child.title).join(' ')).toLocaleLowerCase().includes(term))
 
   const branchMarkdown = useMemo(() => {
     void assetsRevision
-    if (!session) {
+    if (tab !== 'export' || !session) {
       return ''
     }
     return exportBranchToMarkdown(session, {
@@ -249,7 +259,7 @@ const ProjectWorkspaceContent = ({
       assets: scopedAssets,
       includeMetadata: true,
     })
-  }, [assetsRevision, session, scopeProject?.name, scopedAssets])
+  }, [assetsRevision, session, scopeProject?.name, scopedAssets, tab])
 
   const handleImportFiles = async (files: File[]) => {
     for (const file of files) {
@@ -300,8 +310,8 @@ const ProjectWorkspaceContent = ({
   ]
 
   return (
-    <Modal title={labels.title} closable className={styles.modal} onClose={closeProjectModal}>
-      <div role="tablist" className={styles.tabs}>
+    <Modal title={tab === 'outline' ? (zh ? '对话大纲' : 'Conversation outline') : labels.title} closable className={styles.modal} onClose={closeProjectModal}>
+      {tab !== 'outline' && <div role="tablist" className={styles.tabs}>
         {tabs.map((item) => (
           <button
             key={item.id}
@@ -314,7 +324,7 @@ const ProjectWorkspaceContent = ({
             {item.label}
           </button>
         ))}
-      </div>
+      </div>}
 
       {tab === 'projects' ? (
         <div className={styles.section}>
@@ -377,13 +387,7 @@ const ProjectWorkspaceContent = ({
                           {labels.useProject}
                         </Button>
                       ) : null}
-                      <Button
-                        variant="dangerOutlined"
-                        size="s"
-                        onClick={() => void removeWorkspaceProject(proj.id)}
-                      >
-                        {labels.deleteProject}
-                      </Button>
+                      <DeleteWorkspaceItemButton project={proj} />
                     </div>
                   </div>
                   <div className={styles.meta}>
@@ -476,14 +480,7 @@ const ProjectWorkspaceContent = ({
                         >
                           {labels.saveAsset}
                         </Button>
-                        <Button
-                          variant="dangerOutlined"
-                          size="s"
-                          disabled={scopedAssets.some((item) => item.sourceAssetId === asset.id)}
-                          onClick={() => void removeWorkspaceAsset(asset.id)}
-                        >
-                          {labels.deleteProject}
-                        </Button>
+                        <DeleteWorkspaceItemButton asset={asset} disabled={scopedAssets.some((item) => item.sourceAssetId === asset.id)} />
                       </div>
                     </div>
                     {asset.sourceAssetId ? (
@@ -656,18 +653,19 @@ const ProjectWorkspaceContent = ({
                 checked={searchAll}
                 onChange={(e) => setSearchAll(e.target.checked)}
               />{' '}
-              {searchAll ? labels.searchAll : labels.searchScoped}
+              {labels.searchAll}
             </label>
           </div>
           <div className={styles.list}>
             {searchHits.length === 0 ? (
-              <div className={styles.meta}>{labels.noResults}</div>
+              <div className={styles.meta}>{searchQuery.trim() ? (zh ? '没有找到匹配的消息或资料。' : 'No matching messages or files.') :
+                (zh ? '输入关键词，查找消息、资料摘录或记忆。' : 'Enter a keyword to search messages, excerpts or memories.')}</div>
             ) : (
               searchHits.map((hit) => (
                 <div key={hit.id} className={styles.card}>
                   <div className={styles.cardHeader}>
                     <div className={styles.cardTitle}>
-                      [{hit.kind}] {hit.title}
+                      {hit.title || (zh ? '未命名对话' : 'Untitled chat')}
                     </div>
                     {hit.sessionId ? (
                       <Button
@@ -678,6 +676,7 @@ const ProjectWorkspaceContent = ({
                           if (!sid) {
                             return
                           }
+                          selectActiveProject(hit.projectId ?? null)
                           selectSession(sid)
                           if (hit.messageId) {
                             requestScrollToMessage(sid, hit.messageId)
@@ -685,7 +684,7 @@ const ProjectWorkspaceContent = ({
                           closeProjectModal()
                         }}
                       >
-                        {hit.sessionId.slice(0, 8)}
+                        {zh ? '打开消息' : 'Open message'}
                       </Button>
                     ) : hit.assetId ? (
                       <Button
@@ -707,7 +706,12 @@ const ProjectWorkspaceContent = ({
                       </Button>
                     ) : null}
                   </div>
-                  <div className={styles.meta}>{hit.snippet}</div>
+                  <div className={styles.meta}>
+                    {hit.kind === 'message'
+                      ? hit.branchState === 'alternate' ? zh ? '其他分支' : 'Other branch' : zh ? '当前分支' : 'Current branch'
+                      : hit.kind === 'asset' ? zh ? '资料摘录' : 'File excerpt' : zh ? '记忆' : 'Memory'}
+                  </div>
+                  <div>{hit.snippet}</div>
                 </div>
               ))
             )}
@@ -717,39 +721,43 @@ const ProjectWorkspaceContent = ({
 
       {tab === 'outline' ? (
         <div className={styles.section}>
-          {!session ? (
-            <div className={styles.meta}>{labels.noSession}</div>
-          ) : outline.length === 0 ? (
-            <div className={styles.meta}>{labels.noResults}</div>
+          <input type="search" className={styles.input}
+            aria-label={zh ? '查找轮次' : 'Find a turn'}
+            placeholder={zh ? '输入轮次、提问或回答标题' : 'Turn number, question or section title'}
+            value={outlineQuery} onChange={(event) => { setOutlineQuery(event.target.value); setExpandedTurn(undefined) }} />
+          {!session ? <div className={styles.meta}>{labels.noSession}</div> : !visibleOutline.length ? (
+            <div className={styles.meta}>{zh ? '没有匹配的轮次' : 'No matching turns'}</div>
           ) : (
             <div className={styles.list}>
-              {outline.map((node) => (
-                <div key={node.id} className={styles.card}>
-                  <div className={styles.cardHeader}>
-                    <div className={styles.cardTitle}>{node.title}</div>
-                    {node.messageId ? (
-                      <Button
-                        variant="outlined"
-                        size="s"
-                        onClick={() => {
-                          const mid = node.messageId
-                          if (mid) {
-                            requestScrollToMessage(session.id, mid)
-                          }
-                          closeProjectModal()
-                        }}
-                      >
-                        Jump
-                      </Button>
-                    ) : null}
+              {visibleOutline.map(({ node, turn }) => {
+                const isExpanded = expandedTurn === undefined ? Boolean(term) || turn === currentTurn : turn === expandedTurn
+                const go = (messageId?: string, headingIndex?: number) => {
+                  if (!messageId) { return }
+                  requestScrollToMessage(session.id, messageId, { headingIndex })
+                  closeProjectModal()
+                }
+                return (
+                  <div key={node.id} className={clsx(styles.turnRow, turn === currentTurn && styles.cardActive)}>
+                    <button className={styles.turnLink} type="button"
+                      aria-current={turn === currentTurn ? 'location' : undefined}
+                      onClick={() => go(node.messageId)}>
+                      <span className={styles.turnNumber}>{zh ? `第 ${turn} 轮` : `Turn ${turn}`}</span>
+                      <span>{node.title || (zh ? '提问' : 'Question')}</span>
+                    </button>
+                    {node.children.length > 0 && <button className={styles.sectionsToggle} type="button"
+                      aria-label={zh ? `第 ${turn} 轮回答章节` : `Sections in turn ${turn}`}
+                      aria-expanded={isExpanded}
+                      onClick={() => setExpandedTurn(isExpanded ? null : turn)}>
+                      {zh ? '回答章节' : 'Sections'} · {node.children.length}
+                    </button>}
+                    {node.children.length > 0 && isExpanded && <ul className={styles.headingList}>
+                      {node.children.map((heading, index) => (
+                        <li key={heading.id}><button type="button" onClick={() => go(heading.messageId, index)}>{heading.title}</button></li>
+                      ))}
+                    </ul>}
                   </div>
-                  {node.children.length > 0 ? (
-                    <div className={styles.meta}>
-                      {node.children.map((child) => child.title).join(' · ')}
-                    </div>
-                  ) : null}
-                </div>
-              ))}
+                )
+              })}
             </div>
           )}
         </div>

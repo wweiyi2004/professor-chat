@@ -1,15 +1,17 @@
+import { DeleteWorkspaceItemButton } from './DeleteWorkspaceItemButton.js'
+import { visibleLibraryAssets } from '../../services/project/assetScope.js'
+import { prepareAttachmentSelection } from '../../services/chat/inlineAttachments.js'
 import clsx from 'clsx'
 import { useRef, useState } from 'react'
 import { formatSize } from '../../services/attachments.js'
-import { addDraftFiles, getDraftKey } from '../../services/chat/drafts.js'
-import { useChatStore } from '../../services/chat/store.js'
+import { addDraftFiles, getDraft, getDraftKey, queueDraftFiles } from '../../services/chat/drafts.js'
+import { getComposerOptions, useChatStore } from '../../services/chat/store.js'
 import { useImageService } from '../../services/image/config.js'
 import { formatLocator } from '../../services/project/parsers.js'
 import {
   importWorkspaceAsset,
   projectCore,
   readWorkspaceAssetBytes,
-  removeWorkspaceAsset,
   useProjectWorkspace,
 } from '../../services/project/workspace.js'
 import { useSettings } from '../../services/settings.js'
@@ -40,10 +42,7 @@ export const LibraryPage = () => {
   const [filter, setFilter] = useState<string>('scope')
   const fileInputRef = useRef<HTMLInputElement>(null)
 
-  const visibleAssets = assets.filter((asset) =>
-    asset.projectId !== null || asset.sessionRefs.length === 0 ||
-    (activeId !== null && chatProjectId === null && asset.sessionRefs.includes(activeId))
-  )
+  const visibleAssets = visibleLibraryAssets(assets, activeId, chatProjectId)
   const libraryEmpty = visibleAssets.length === 0
   const scopedAssets = visibleAssets.filter((asset) => asset.projectId === chatProjectId)
   const filtered =
@@ -82,16 +81,24 @@ export const LibraryPage = () => {
 
   const handleAttach = async (assetId: string, projectId: string | null, name: string, mimeType: string) => {
     if (projectId !== chatProjectId) {return}
+    const key = getDraftKey(activeId, chatProjectId)
     try {
-      const bytes = await readWorkspaceAssetBytes(assetId, projectId)
-      const file = new File([bytes as BlobPart], name, { type: mimeType || 'application/octet-stream' })
-      const err = addDraftFiles(getDraftKey(activeId, chatProjectId), [file], null, [assetId])
-      if (err) {
-        showToast(err)
-      } else {
-        showToast(zh ? `已附加「${name}」到当前对话` : `Attached "${name}"`)
-        backToChatView()
-      }
+      await queueDraftFiles(key, async valid => {
+        const bytes = await readWorkspaceAssetBytes(assetId, projectId)
+        const file = new File([bytes as BlobPart], name, { type: mimeType || 'application/octet-stream' })
+        const { service } = getComposerOptions(activeId, chatProjectId)
+        const checked = await prepareAttachmentSelection([file], getDraft(key).attachments.length, service.capabilities, zh,
+          getDraft(key).attachments.reduce((sum, a) => sum + a.file.size, 0))
+        if (!valid()) { return }
+        if (!checked.files.length) { showToast(checked.problems.join(' · ')); return }
+        const err = addDraftFiles(key, checked.files, null, [assetId])
+        if (err) {
+          showToast(err)
+        } else {
+          showToast(zh ? `已附加「${name}」到当前对话` : `Attached "${name}"`)
+          backToChatView()
+        }
+      })
     } catch (err) {
       showToast(err instanceof Error ? err.message : String(err))
     }
@@ -242,15 +249,8 @@ export const LibraryPage = () => {
                     </button>
                   ) : null}
                   <ProjectChartAction asset={asset} className={styles.cardAction} />
-                  <button
-                    type="button"
-                    className={styles.iconBtn}
-                    aria-label={zh ? '删除资料' : 'Delete'}
-                    disabled={assets.some((item) => item.sourceAssetId === asset.id)}
-                    onClick={() => void removeWorkspaceAsset(asset.id)}
-                  >
-                    <V2Icon name="trash" size={14} />
-                  </button>
+                  <DeleteWorkspaceItemButton asset={asset} iconOnly className={styles.iconBtn}
+                    disabled={assets.some(item => item.sourceAssetId === asset.id)} />
                 </div>
               )
             })

@@ -109,6 +109,7 @@ export type ProjectAsset = {
   storageRelPath: string
   sourceAssetId: string | null
   derivation: AssetDerivation | null
+  parserVersion?: number
   parseStatus: ParseStatus
   parseNotice?: string
   chunks: ParsedChunk[]
@@ -120,6 +121,9 @@ export type ProjectAsset = {
 }
 
 export type ParsedAssetResult = {
+  fullText?: string
+  pages?: number
+  embeddedImages?: { name: string; mime: string | null; bytes?: Uint8Array }[]
   kind: AssetKind
   parseStatus: ParseStatus
   parseNotice?: string

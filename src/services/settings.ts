@@ -1,3 +1,4 @@
+import { invoke } from '@tauri-apps/api/core'
 import { workspaceKey } from './workspaceCopies.js'
 import { create } from 'zustand'
 import {
@@ -271,6 +272,27 @@ export const selectDefaultModelService = (id: string) => {
     write(KEYS.defaultModelServiceId, id)
     useSettings.setState({ defaultModelServiceId: id })
   }
+}
+
+export const removeModelService = async (profile: ModelService) => {
+  await withCredentialUpdate(profile.baseUrl, async () => {
+    if (inNativeHost()) {
+      await invoke('model_profile_forget', {baseUrl:profile.baseUrl, serviceId:profile.id})
+    } else {
+      write(previewCredentialStorage(profile.baseUrl, profile.id), null)
+    }
+    setFileAccountEpoch(credentialSlot(profile.baseUrl, profile.id))
+    const state = useSettings.getState()
+    const remaining = state.modelServices.filter((item) => item.id !== profile.id)
+    write(KEYS.modelServices, JSON.stringify(remaining))
+    if (state.defaultModelServiceId === profile.id) {
+      const fallback = state.credentialConfigured ? null : remaining[0]?.id ?? null
+      write(KEYS.defaultModelServiceId, fallback)
+      useSettings.setState({modelServices:remaining, defaultModelServiceId:fallback})
+    } else {
+      useSettings.setState({modelServices:remaining})
+    }
+  }, profile.id)
 }
 
 export const exportModelServiceSettings = (): ModelServiceSettings => {

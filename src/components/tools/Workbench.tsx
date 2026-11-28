@@ -25,11 +25,15 @@ import { ensureModelCredential } from '../settings/settingsDialogState.js'
 import s from './Workbench.module.css'
 
 type Page = 'prompts' | 'study' | 'research' | 'story'
-export const useWorkbenchView = create<{ page: Page | null }>(() => ({ page: null }))
-export const openWorkbench = (page: Page) => useWorkbenchView.setState({ page })
+export const useWorkbenchView = create<{ page: Page | null; coding: boolean }>(() => ({ page: null, coding: false }))
+export const openWorkbench = (page: Page, coding = false) => useWorkbenchView.setState({ page, coding })
 const empty: Notebook = { scene: '', outline: '', cast: [], lines: [] }
 export function WorkbenchModal() {
   const page = useWorkbenchView((s) => s.page)
+  const coding = useWorkbenchView((s) => s.coding)
+  if (coding) {
+    return <MarkupEditor initial="" format="html" initialCodingAssistant onClose={() => useWorkbenchView.setState({ page: null, coding: false })} />
+  }
   return page ? <WorkbenchContent key={page} page={page} /> : null
 }
 function WorkbenchContent({ page }: { page: Page }) {

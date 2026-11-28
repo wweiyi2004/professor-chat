@@ -1,4 +1,5 @@
-import { strFromU8, unzipSync, unzlibSync } from 'fflate'
+import { strFromU8, unzipSync } from 'fflate'
+import { ACCEPT_FILE_EXTS } from '../uploadExts.js'
 import type {
   AssetKind,
   AssetLocator,
@@ -10,7 +11,22 @@ import type {
 
 const MAX_CHUNK_CHARS = 1600
 const MAX_XML_ENTRY_BYTES = 16 * 1024 * 1024
-const MAX_PDF_STREAMS = 512
+export const PARSER_VERSION = 2
+
+const imageExtensions = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'svg', 'svgz', 'ico', 'xbm', 'dib', 'pjp', 'tif', 'pjpeg', 'avif', 'apng', 'tiff', 'jfif'])
+const binaryExtensions = new Set(['doc', 'ppt', 'epub', 'mobi', 'chm', 'odt', 'ods', 'odp', 'rtf', 'db', 'sqlite', 'sqlite3', 'exe', 'dll', 'ttf', 'woff', 'woff2', 'a', 'lib', 'o', 'so'])
+const knownTextExtensions = new Set(ACCEPT_FILE_EXTS.filter((ext) => !imageExtensions.has(ext) && !binaryExtensions.has(ext)))
+
+export function decodeDocumentText(bytes: Uint8Array): string {
+  let encoding = 'utf-8'
+  if (bytes[0] === 0xff && bytes[1] === 0xfe) { encoding = 'utf-16le' }
+  else if (bytes[0] === 0xfe && bytes[1] === 0xff) { encoding = 'utf-16be' }
+  let text: string
+  try { text = new TextDecoder(encoding, { fatal: true }).decode(bytes) }
+  catch { throw Error('无法识别文本编码，请将文件另存为 UTF-8 或带 BOM 的 UTF-16。 / Save this text as UTF-8 or UTF-16 with a byte-order mark.') }
+  if (text.includes('\0')) { throw Error('文本含二进制数据或缺少编码标记。 / Binary data or missing text encoding marker.') }
+  return text
+}
 
 export const estimateTokens = (text: string): number => {
   if (!text) {
@@ -68,7 +84,7 @@ export const detectAssetKind = (fileName: string, mimeType: string): AssetKind =
   if (ext === 'docx') {
     return 'docx'
   }
-  if (ext === 'xlsx') {
+  if (ext === 'xlsx' || ext === 'xls') {
     return 'xlsx'
   }
   if (ext === 'pptx') {
@@ -79,12 +95,12 @@ export const detectAssetKind = (fileName: string, mimeType: string): AssetKind =
   }
   if (
     mime.startsWith('image/') ||
-    ['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp', 'svg'].includes(ext)
+    imageExtensions.has(ext)
   ) {
     return 'image'
   }
   if (
-    mime.startsWith('text/') ||
+    mime.startsWith('text/') || knownTextExtensions.has(ext) ||
     [
       'txt',
       'csv',
@@ -189,9 +205,11 @@ const parsePlainTextOrMarkdown = (
   let currentSection: string | undefined
   let sectionStartLine = 1
   let buffer: string[] = []
+  let bufferedChars = 0
   let chunkIndex = 0
 
   const flush = (endLine: number) => {
+    bufferedChars = 0
     const joined = buffer.join('\n').trim()
     if (!joined) {
       buffer = []
@@ -242,11 +260,13 @@ const parsePlainTextOrMarkdown = (
         children: [],
       })
       buffer.push(line)
+      bufferedChars = line.length
       continue
     }
 
+    bufferedChars += line.length + (buffer.length ? 1 : 0)
     buffer.push(line)
-    if (buffer.join('\n').length >= MAX_CHUNK_CHARS) {
+    if (bufferedChars >= MAX_CHUNK_CHARS) {
       flush(lineNum)
       sectionStartLine = lineNum + 1
     }
@@ -257,7 +277,7 @@ const parsePlainTextOrMarkdown = (
   return {
     kind: isMarkdown ? 'markdown' : 'text',
     parseStatus: chunks.length > 0 ? 'ready' : 'error',
-    parseNotice: chunks.length > 0 ? undefined : 'Document is empty.',
+    parseNotice: chunks.length > 0 ? undefined : '文件没有可读取的文字。 / The file contains no readable text.',
     chunks,
     outline,
   }
@@ -293,14 +313,37 @@ const readZipTextEntry = (
   return strFromU8(data)
 }
 
-const parseDocx = (assetId: string, bytes: Uint8Array): ParsedAssetResult => {
-  const entries = unzipSync(bytes)
+export const inlineImageMime = (name: string): string | null => {
+  const ext = name.split('.').at(-1)?.toLowerCase()
+  switch (ext) {
+    case 'png': return 'image/png'
+    case 'jpg': case 'jpeg': case 'jfif': return 'image/jpeg'
+    case 'gif': return 'image/gif'
+    case 'webp': return 'image/webp'
+    default: return null
+  }
+}
+
+function readOfficeEntries(bytes: Uint8Array, accept: (path: string) => boolean) {
+  let total = 0
+  return unzipSync(bytes, { filter: (entry) => {
+    if (!accept(entry.name)) {return false}
+    total += entry.originalSize
+    if (total > 64 * 1024 * 1024 || (/\.(?:xml|rels)$/i.test(entry.name) && entry.originalSize > MAX_XML_ENTRY_BYTES)) {
+      throw Error('解压后的文档过大，请拆分文件。 / Document exceeds the unpacked size limit. Split the file.')
+    }
+    return true
+  } })
+}
+
+const parseDocx = (assetId: string, bytes: Uint8Array, includeImages: boolean): ParsedAssetResult => {
+  const entries = readOfficeEntries(bytes, (path) => path === 'word/document.xml' || path === 'word/_rels/document.xml.rels')
   const docXml = readZipTextEntry(entries, 'word/document.xml')
   if (!docXml) {
     return {
       kind: 'docx',
       parseStatus: 'error',
-      parseNotice: 'Missing word/document.xml inside DOCX archive.',
+      parseNotice: '缺少 Word 主文档，文件可能损坏。 / The main Word document is missing.',
       chunks: [],
       outline: [],
     }
@@ -337,11 +380,37 @@ const parseDocx = (assetId: string, bytes: Uint8Array): ParsedAssetResult => {
     }
   }
 
+  const relationships = readZipTextEntry(entries, 'word/_rels/document.xml.rels') ?? ''
+  const paths = new Map<string, string>()
+  for (const rel of relationships.matchAll(/<Relationship\b([^>]+)>/g)) {
+    const attrs = rel[1]
+    if (!/\bType=["'][^"']*\/image["']/.test(attrs) || /\bTargetMode=["']External["']/i.test(attrs)) {continue}
+    const id = attrs.match(/\bId=["']([^"']+)["']/)?.[1]
+    const target = attrs.match(/\bTarget=["']([^"']+)["']/)?.[1]
+    if (!id || !target) {continue}
+    const url = new URL(decodeXmlEntities(target), 'https://office.invalid/word/document.xml')
+    if (url.origin === 'https://office.invalid' && url.pathname.startsWith('/word/media/')) {
+      paths.set(id, decodeURIComponent(url.pathname.slice(1)))
+    }
+  }
+  const referenced = new Set<string>()
+  for (const match of docXml.matchAll(/<(?:[\w.-]+:)?(?:blip|imagedata|svgBlip)\b[^>]*?\b(?:r:embed|r:id)=["']([^"']+)["']/g)) {
+    const path = paths.get(match[1])
+    if (path) {referenced.add(path)}
+  }
+  const pictureEntries = includeImages && referenced.size
+    ? readOfficeEntries(bytes, (path) => referenced.has(path) && !!inlineImageMime(path))
+    : {}
+  const embeddedImages = [...referenced].map((path) => ({
+    name: path.slice(path.lastIndexOf('/') + 1), mime: inlineImageMime(path), bytes: pictureEntries[path],
+  }))
   const parsed = parsePlainTextOrMarkdown(assetId, lines.join('\n'), true)
   return {
     ...parsed,
     kind: 'docx',
-    parseNotice: parsed.chunks.length > 0 ? undefined : 'DOCX contains no extractable text.',
+    embeddedImages,
+    parseStatus: parsed.chunks.length ? 'ready' : referenced.size ? 'image-only' : 'error',
+    parseNotice: parsed.chunks.length ? undefined : '文档没有可读取文字。 / The document contains no extractable text.',
   }
 }
 
@@ -368,15 +437,94 @@ const columnRefToIndex = (cellRef: string): number => {
   return Math.max(0, col - 1)
 }
 
+function appendSheetRows(assetId: string, sheet: {name: string; index: number}, rows: {rowNum: number; line: string}[], chunks: ParsedChunk[], outline: OutlineNode[]): void {
+  if (rows.length === 0) {
+    return
+  }
+
+  const firstLocator: SheetLocator = {
+    kind: 'sheet',
+    sheetName: sheet.name,
+    sheetIndex: sheet.index,
+    rowStart: rows[0].rowNum,
+    rowEnd: rows[rows.length - 1].rowNum,
+  }
+  outline.push({
+    id: `${assetId}#outline-sheet-${sheet.index}`,
+    assetId,
+    title: sheet.name,
+    level: 1,
+    locator: firstLocator,
+    children: [],
+  })
+
+  let batch: { rowNum: number; line: string }[] = []
+  let batchChars = 0
+  const flushRows = () => {
+    if (batch.length === 0) {
+      return
+    }
+    const header = `# ${sheet.name}`
+    const text = `${header}\n${batch.map((r) => `R${r.rowNum}: ${r.line}`).join('\n')}`
+    chunks.push(
+      buildChunk(
+        assetId,
+        chunks.length,
+        text,
+        {
+          kind: 'sheet',
+          sheetName: sheet.name,
+          sheetIndex: sheet.index,
+          rowStart: batch[0].rowNum,
+          rowEnd: batch[batch.length - 1].rowNum,
+        },
+        sheet.name
+      )
+    )
+    batch = []
+    batchChars = 0
+  }
+
+  for (const row of rows) {
+    batch.push(row)
+    batchChars += row.line.length + 8
+    if (batchChars >= MAX_CHUNK_CHARS) {
+      flushRows()
+    }
+  }
+  flushRows()
+}
+
+async function parseLegacyWorkbook(assetId: string, bytes: Uint8Array): Promise<ParsedAssetResult> {
+  const XLSX = await import('xlsx')
+  const workbook = XLSX.read(bytes, { type: 'array', cellHTML: false })
+  const chunks: ParsedChunk[] = []
+  const outline: OutlineNode[] = []
+  for (const [index, name] of workbook.SheetNames.entries()) {
+    const cells = new Map<number, string[]>()
+    for (const [ref, cell] of Object.entries(workbook.Sheets[name])) {
+      if (ref.startsWith('!') || !cell || cell.v === undefined) {continue}
+      const { r, c } = XLSX.utils.decode_cell(ref)
+      const row = cells.get(r) ?? []
+      row[c] = XLSX.utils.format_cell(cell).replace(/\r?\n/g, ' ')
+      cells.set(r, row)
+    }
+    const rows = [...cells].sort(([a], [b]) => a - b).map(([rowIndex, values]) => ({rowNum: rowIndex + 1, line: values.join('\t')}))
+    appendSheetRows(assetId, { index, name }, rows, chunks, outline)
+  }
+  return { kind: 'xlsx', parseStatus: chunks.length ? 'ready' : 'error', chunks, outline,
+    parseNotice: chunks.length ? undefined : '工作簿没有可读取单元格。 / This workbook contains no readable cells.' }
+}
+
 const parseXlsx = (assetId: string, bytes: Uint8Array): ParsedAssetResult => {
-  const entries = unzipSync(bytes)
+  const entries = readOfficeEntries(bytes, (path) => /^xl\/(?:workbook\.xml|_rels\/workbook\.xml\.rels|sharedStrings\.xml|worksheets\/[^/]+\.xml)$/i.test(path))
   const workbookXml = readZipTextEntry(entries, 'xl/workbook.xml')
   const relsXml = readZipTextEntry(entries, 'xl/_rels/workbook.xml.rels')
   if (!workbookXml) {
     return {
       kind: 'xlsx',
       parseStatus: 'error',
-      parseNotice: 'Missing xl/workbook.xml inside XLSX archive.',
+      parseNotice: '缺少工作簿，文件可能损坏。 / The workbook entry is missing.',
       chunks: [],
       outline: [],
     }
@@ -415,7 +563,6 @@ const parseXlsx = (assetId: string, bytes: Uint8Array): ParsedAssetResult => {
 
   const chunks: ParsedChunk[] = []
   const outline: OutlineNode[] = []
-  let chunkIndex = 0
 
   for (const sheet of sheetEntries) {
     const xml = readZipTextEntry(entries, sheet.path)
@@ -459,75 +606,20 @@ const parseXlsx = (assetId: string, bytes: Uint8Array): ParsedAssetResult => {
       }
     }
 
-    if (rows.length === 0) {
-      continue
-    }
-
-    const firstLocator: SheetLocator = {
-      kind: 'sheet',
-      sheetName: sheet.name,
-      sheetIndex: sheet.index,
-      rowStart: rows[0].rowNum,
-      rowEnd: rows[rows.length - 1].rowNum,
-    }
-    outline.push({
-      id: `${assetId}#outline-sheet-${sheet.index}`,
-      assetId,
-      title: sheet.name,
-      level: 1,
-      locator: firstLocator,
-      children: [],
-    })
-
-    let batch: { rowNum: number; line: string }[] = []
-    let batchChars = 0
-    const flushRows = () => {
-      if (batch.length === 0) {
-        return
-      }
-      const header = `# ${sheet.name}`
-      const text = `${header}\n${batch.map((r) => `R${r.rowNum}: ${r.line}`).join('\n')}`
-      chunks.push(
-        buildChunk(
-          assetId,
-          chunkIndex,
-          text,
-          {
-            kind: 'sheet',
-            sheetName: sheet.name,
-            sheetIndex: sheet.index,
-            rowStart: batch[0].rowNum,
-            rowEnd: batch[batch.length - 1].rowNum,
-          },
-          sheet.name
-        )
-      )
-      chunkIndex += 1
-      batch = []
-      batchChars = 0
-    }
-
-    for (const row of rows) {
-      batch.push(row)
-      batchChars += row.line.length + 8
-      if (batchChars >= MAX_CHUNK_CHARS) {
-        flushRows()
-      }
-    }
-    flushRows()
+    appendSheetRows(assetId, sheet, rows, chunks, outline)
   }
 
   return {
     kind: 'xlsx',
     parseStatus: chunks.length > 0 ? 'ready' : 'error',
-    parseNotice: chunks.length > 0 ? undefined : 'Workbook contains no readable worksheet cells.',
+    parseNotice: chunks.length > 0 ? undefined : '工作簿没有可读取单元格。 / This workbook contains no readable cells.',
     chunks,
     outline,
   }
 }
 
 const parsePptx = (assetId: string, bytes: Uint8Array): ParsedAssetResult => {
-  const entries = unzipSync(bytes)
+  const entries = readOfficeEntries(bytes, (path) => /^ppt\/slides\/slide\d+\.xml$/i.test(path))
   const slidePaths = Object.keys(entries)
     .map((key) => {
       const m = key.match(/^ppt\/slides\/slide(\d+)\.xml$/i)
@@ -540,7 +632,7 @@ const parsePptx = (assetId: string, bytes: Uint8Array): ParsedAssetResult => {
     return {
       kind: 'pptx',
       parseStatus: 'error',
-      parseNotice: 'No slide XML entries found in PPTX archive.',
+      parseNotice: '没有找到幻灯片。 / No slides found in the presentation.',
       chunks: [],
       outline: [],
     }
@@ -591,369 +683,64 @@ const parsePptx = (assetId: string, bytes: Uint8Array): ParsedAssetResult => {
   return {
     kind: 'pptx',
     parseStatus: chunks.length > 0 ? 'ready' : 'error',
-    parseNotice: chunks.length > 0 ? undefined : 'Slides contain no extractable text.',
+    parseNotice: chunks.length > 0 ? undefined : '幻灯片没有可读取文字层。 / Slides contain no extractable text.',
     chunks,
     outline,
   }
 }
 
-const decodePdfLiteralString = (input: string): string => {
-  let out = ''
-  for (let i = 0; i < input.length; i += 1) {
-    const ch = input[i]
-    if (ch !== '\\') {
-      out += ch
-      continue
-    }
-    i += 1
-    if (i >= input.length) {
-      break
-    }
-    const next = input[i]
-    if (next === 'n') {
-      out += '\n'
-    } else if (next === 'r') {
-      out += '\r'
-    } else if (next === 't') {
-      out += '\t'
-    } else if (next === 'b' || next === 'f') {
-      out += ' '
-    } else if (next >= '0' && next <= '7') {
-      let oct = next
-      for (
-        let k = 0;
-        k < 2 && i + 1 < input.length && input[i + 1] >= '0' && input[i + 1] <= '7';
-        k += 1
-      ) {
-        i += 1
-        oct += input[i]
-      }
-      out += String.fromCharCode(Number.parseInt(oct, 8))
-    } else {
-      out += next
-    }
-  }
-  return out
-}
-
-const decodePdfHexString = (hexRaw: string): string => {
-  const hex = hexRaw.replace(/\s+/g, '')
-  if (hex.length < 2) {
-    return ''
-  }
-  const padded = hex.length % 2 === 0 ? hex : `${hex}0`
-  if (
-    padded.startsWith('FEFF') ||
-    (padded.length >= 4 && padded.length % 4 === 0 && padded.slice(0, 2) === '00')
-  ) {
-    let utf16 = ''
-    for (let i = padded.startsWith('FEFF') ? 4 : 0; i + 3 < padded.length; i += 4) {
-      const code = Number.parseInt(padded.slice(i, i + 4), 16)
-      if (code >= 0x20 || code === 0x0a) {
-        utf16 += String.fromCharCode(code)
-      }
-    }
-    return utf16
-  }
-  let ascii = ''
-  for (let i = 0; i + 1 < padded.length; i += 2) {
-    const byte = Number.parseInt(padded.slice(i, i + 2), 16)
-    if (byte >= 0x20 && byte <= 0x7e) {
-      ascii += String.fromCharCode(byte)
-    } else if (byte === 0x0a || byte === 0x0d) {
-      ascii += '\n'
-    }
-  }
-  return ascii
-}
-
-const extractTextFromPdfStream = (streamText: string): string => {
-  const pieces: string[] = []
-  let i = 0
-  while (i < streamText.length) {
-    const ch = streamText[i]
-    if (ch === '(') {
-      let depth = 1
-      let raw = ''
-      i += 1
-      while (i < streamText.length && depth > 0) {
-        const cur = streamText[i]
-        if (cur === '\\' && i + 1 < streamText.length) {
-          raw += cur + streamText[i + 1]
-          i += 2
-          continue
-        }
-        if (cur === '(') {
-          depth += 1
-        } else if (cur === ')') {
-          depth -= 1
-          if (depth === 0) {
-            i += 1
-            break
-          }
-        }
-        raw += cur
-        i += 1
-      }
-      const after = streamText.slice(i, i + 16)
-      if (/^\s*(?:\]|Tj|'|")/i.test(after) || pieces.length > 0) {
-        const decoded = decodePdfLiteralString(raw).trim()
-        if (decoded) {
-          pieces.push(decoded)
-        }
-      }
-      continue
-    }
-    if (ch === '<' && streamText[i + 1] !== '<') {
-      const close = streamText.indexOf('>', i + 1)
-      if (close > i) {
-        const hex = streamText.slice(i + 1, close)
-        if (/^[0-9a-fA-F\s]+$/.test(hex)) {
-          const after = streamText.slice(close + 1, close + 16)
-          if (/^\s*(?:\]|Tj|'|")/i.test(after)) {
-            const decoded = decodePdfHexString(hex).trim()
-            if (decoded) {
-              pieces.push(decoded)
-            }
-          }
-        }
-        i = close + 1
-        continue
-      }
-    }
-    i += 1
-  }
-  return pieces.join(' ').replace(/\s+/g, ' ').trim()
-}
-
-const indexOfAscii = (buf: Uint8Array, needle: string, fromIndex: number): number => {
-  const first = needle.charCodeAt(0)
-  outer: for (let i = fromIndex; i <= buf.length - needle.length; i += 1) {
-    if (buf[i] !== first) {
-      continue
-    }
-    for (let j = 1; j < needle.length; j += 1) {
-      if (buf[i + j] !== needle.charCodeAt(j)) {
-        continue outer
-      }
-    }
-    return i
-  }
-  return -1
-}
-
-const bytesToByteString = (bytes: Uint8Array): string => {
-  const parts: string[] = []
-  const chunkSize = 0x8000
-  for (let i = 0; i < bytes.length; i += chunkSize) {
-    parts.push(String.fromCharCode(...bytes.subarray(i, i + chunkSize)))
-  }
-  return parts.join('')
-}
-
-const parsePdfObjects = (
-  bytes: Uint8Array
-): Map<number, { dict: string; streamBytes: Uint8Array | null }> => {
-  const latin1 = bytesToByteString(bytes)
-  const objects = new Map<number, { dict: string; streamBytes: Uint8Array | null }>()
-  const objHeaderRegex = /(\d+)\s+\d+\s+obj\b/g
-  for (const match of latin1.matchAll(objHeaderRegex)) {
-    const objId = Number.parseInt(match[1], 10)
-    const startIdx = (match.index ?? 0) + match[0].length
-    const endObjIdx = latin1.indexOf('endobj', startIdx)
-    if (endObjIdx < 0) {
-      continue
-    }
-    const rawSlice = latin1.slice(startIdx, endObjIdx)
-    const streamRel = rawSlice.indexOf('stream')
-    if (streamRel >= 0 && rawSlice.indexOf('<<') < streamRel) {
-      const dict = rawSlice.slice(0, streamRel)
-      let streamStart = startIdx + streamRel + 6
-      if (bytes[streamStart] === 0x0d && bytes[streamStart + 1] === 0x0a) {
-        streamStart += 2
-      } else if (bytes[streamStart] === 0x0a || bytes[streamStart] === 0x0d) {
-        streamStart += 1
-      }
-      const endStreamPos = indexOfAscii(bytes, 'endstream', streamStart)
-      if (endStreamPos >= streamStart && endStreamPos <= startIdx + (endObjIdx - startIdx)) {
-        let streamEnd = endStreamPos
-        while (
-          streamEnd > streamStart &&
-          (bytes[streamEnd - 1] === 0x0a || bytes[streamEnd - 1] === 0x0d)
-        ) {
-          streamEnd -= 1
-        }
-        objects.set(objId, {
-          dict,
-          streamBytes: bytes.subarray(streamStart, streamEnd),
-        })
-        continue
-      }
-    }
-    objects.set(objId, { dict: rawSlice, streamBytes: null })
-  }
-  return objects
-}
-
-const parsePdf = (assetId: string, bytes: Uint8Array): ParsedAssetResult => {
-  const header = strFromU8(bytes.subarray(0, Math.min(bytes.length, 16)))
-  if (!header.startsWith('%PDF-')) {
-    return {
-      kind: 'pdf',
-      parseStatus: 'error',
-      parseNotice: 'File does not start with a %PDF- header.',
-      chunks: [],
-      outline: [],
-    }
-  }
-
-  const objects = parsePdfObjects(bytes)
-  const pageEntries: { pageNumber: number; contentIds: number[] }[] = []
-
-  for (const [, obj] of objects) {
-    if (/\/Type\s*\/Page\b(?!s)/.test(obj.dict)) {
-      const contentIds: number[] = []
-      const arrMatch = obj.dict.match(/\/Contents\s*\[([^\]]+)\]/)
-      if (arrMatch) {
-        for (const ref of arrMatch[1].matchAll(/(\d+)\s+\d+\s+R/g)) {
-          contentIds.push(Number.parseInt(ref[1], 10))
-        }
-      } else {
-        const singleMatch = obj.dict.match(/\/Contents\s+(\d+)\s+\d+\s+R/)
-        if (singleMatch) {
-          contentIds.push(Number.parseInt(singleMatch[1], 10))
-        }
-      }
-      pageEntries.push({ pageNumber: pageEntries.length + 1, contentIds })
-    }
-  }
-
+const parsePdf = async (assetId: string, bytes: Uint8Array): Promise<ParsedAssetResult> => {
+  const { readPdfPages } = await import('./pdfText.js')
+  const pages = await readPdfPages(bytes)
   const chunks: ParsedChunk[] = []
   const outline: OutlineNode[] = []
-  let chunkIndex = 0
-  let streamsScanned = 0
-
-  const decodeContentStream = (objId: number): string => {
-    const streamObj = objects.get(objId)
-    if (!streamObj?.streamBytes || streamsScanned >= MAX_PDF_STREAMS) {
-      return ''
-    }
-    streamsScanned += 1
-    let rawStream = streamObj.streamBytes
-    if (
-      /\/Filter\s*\/FlateDecode\b/.test(streamObj.dict) ||
-      /\/FlateDecode\b/.test(streamObj.dict)
-    ) {
-      try {
-        rawStream = unzlibSync(rawStream)
-      } catch {
-        return ''
-      }
-    }
-    const decoded = bytesToByteString(rawStream)
-    return extractTextFromPdfStream(decoded)
-  }
-
-  if (pageEntries.length > 0) {
-    for (const page of pageEntries) {
-      const text = page.contentIds.map(decodeContentStream).filter(Boolean).join('\n').trim()
-      if (!text) {
-        continue
-      }
-      const firstLine = text.split('\n')[0]?.slice(0, 72)
-      const locator: AssetLocator = {
-        kind: 'pdf',
-        page: page.pageNumber,
-        section: firstLine,
-      }
-      outline.push({
-        id: `${assetId}#outline-page-${page.pageNumber}`,
-        assetId,
-        title: `Page ${page.pageNumber}${firstLine ? `: ${firstLine}` : ''}`,
-        level: 1,
-        locator,
-        children: [],
-      })
-      for (const part of splitIntoBoundedBlocks(text)) {
-        chunks.push(buildChunk(assetId, chunkIndex, part, locator, firstLine))
-        chunkIndex += 1
-      }
-    }
-  } else {
-    let syntheticPage = 1
-    for (const [objId, obj] of objects) {
-      if (!obj.streamBytes) {
-        continue
-      }
-      const text = decodeContentStream(objId)
-      if (!text) {
-        continue
-      }
-      const locator: AssetLocator = { kind: 'pdf', page: syntheticPage }
-      for (const part of splitIntoBoundedBlocks(text)) {
-        chunks.push(buildChunk(assetId, chunkIndex, part, locator))
-        chunkIndex += 1
-      }
-      syntheticPage += 1
+  for (const [index, text] of pages.entries()) {
+    if (!text) {continue}
+    const section = text.split('\n', 1)[0].slice(0, 72)
+    const locator: AssetLocator = { kind: 'pdf', page: index + 1, section }
+    outline.push({ id: `${assetId}#outline-page-${index + 1}`, assetId, title: section, level: 1, locator, children: [] })
+    for (const part of splitIntoBoundedBlocks(text)) {
+      chunks.push(buildChunk(assetId, chunks.length, part, locator, section))
     }
   }
-
-  if (chunks.length === 0) {
-    return {
-      kind: 'pdf',
-      parseStatus: pageEntries.length > 0 ? 'image-only' : 'error',
-      parseNotice:
-        pageEntries.length > 0
-          ? 'PDF pages contain no searchable text layer (scanned or image-only PDF).'
-          : 'Unable to extract readable text streams from PDF.',
-      chunks: [],
-      outline: [],
-    }
-  }
-
-  return {
-    kind: 'pdf',
-    parseStatus: 'ready',
-    chunks,
-    outline,
-  }
+  const emptyPages = pages.length - outline.length
+  return { kind: 'pdf', parseStatus: chunks.length ? 'ready' : 'image-only', pages: pages.length, chunks, outline,
+    parseNotice: emptyPages ? `${emptyPages} 页无可读取文字层。 / ${emptyPages} page(s) have no extractable text.` : undefined }
 }
 
-export const parseAssetBytes = (
+export const parseAssetBytes = async (
   assetId: string,
   fileName: string,
   mimeType: string,
-  bytes: Uint8Array
-): ParsedAssetResult => {
+  bytes: Uint8Array,
+  forModel = false
+): Promise<ParsedAssetResult> => {
   const kind = detectAssetKind(fileName, mimeType)
   try {
     switch (kind) {
       case 'pdf':
-        return parsePdf(assetId, bytes)
+        return await parsePdf(assetId, bytes)
       case 'docx':
-        return parseDocx(assetId, bytes)
+        return parseDocx(assetId, bytes, forModel)
       case 'xlsx':
-        return parseXlsx(assetId, bytes)
+        return /\.xls$/i.test(fileName) ? await parseLegacyWorkbook(assetId, bytes) : parseXlsx(assetId, bytes)
       case 'pptx':
         return parsePptx(assetId, bytes)
       case 'markdown':
-        return parsePlainTextOrMarkdown(assetId, strFromU8(bytes), true)
       case 'text': {
         const lower = fileName.toLowerCase()
-        const raw = strFromU8(bytes)
+        const raw = decodeDocumentText(bytes)
         const normalized =
           lower.endsWith('.html') || lower.endsWith('.htm') ? stripHtmlTags(raw) : raw
-        return parsePlainTextOrMarkdown(
-          assetId,
-          normalized,
-          lower.endsWith('.html') || lower.endsWith('.htm')
-        )
+        const parsed = parsePlainTextOrMarkdown(assetId, normalized, kind === 'markdown' || lower.endsWith('.html') || lower.endsWith('.htm'))
+        if (forModel) {parsed.fullText = normalized}
+        return parsed
       }
       case 'image':
         return {
           kind: 'image',
           parseStatus: 'ready',
-          parseNotice: 'Image asset stored as original binary.',
+          parseNotice: '已保存图片原件。 / Original image saved.',
           chunks: [],
           outline: [],
         }
@@ -961,16 +748,20 @@ export const parseAssetBytes = (
         return {
           kind: 'binary',
           parseStatus: 'unsupported',
-          parseNotice: 'Binary format has no built-in text extractor.',
+          parseNotice: '此格式没有本地文字解析器。 / Binary format has no built-in text extractor.',
           chunks: [],
           outline: [],
         }
     }
   } catch (err) {
+    const raw = err instanceof Error ? err.message : String(err)
+    const notice = err instanceof Error && err.name === 'PasswordException'
+      ? '文档受密码保护，请提供可读取的副本。 / This document is password protected. Provide an unlocked copy.'
+      : raw.includes(' / ') ? raw : `文件解析失败，请检查原件。 / Could not read the document: ${raw}`
     return {
       kind,
       parseStatus: 'error',
-      parseNotice: err instanceof Error ? err.message : String(err),
+      parseNotice: notice,
       chunks: [],
       outline: [],
     }

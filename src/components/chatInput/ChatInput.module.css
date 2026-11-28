@@ -286,3 +286,20 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+.composerMeta { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
+.composerMeta .footnote { margin: 0; text-align: right; }
+.instructionChip { border: 0; background: transparent; color: var(--ink-secondary); cursor: pointer; min-width: 0; max-width: 60%; padding: 4px 6px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 12px; }
+.instructionChip svg { vertical-align: middle; }
+.instructionFields { display: grid; gap: 12px; }
+.instructionFields p { white-space: pre-wrap; overflow-wrap: anywhere; }
+.instructionFields textarea { display: block; width: 100%; margin-top: 6px; padding: 8px; color: var(--ink); background: var(--surface); border: 1px solid var(--line-strong); border-radius: 8px; font: inherit; }
+.composerNotice, .quoteDraft { color: var(--ink-secondary); font-size: 12px; overflow-wrap: anywhere; }
+.quoteDraft { display: flex; align-items: center; justify-content: space-between; gap: 8px; background: var(--surface-sunken); padding-left: 8px; }
+.quoteDraft span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.quoteDraft button { background: transparent; border: 0; color: inherit; cursor: pointer; min-width: 40px; min-height: 40px; }
+@media (max-width: 600px) {
+  .composerControls .cBtn, .composerRight button, .thinkCluster, .thinkCluster .cBtn { min-height: 44px; }
+  .composerControls .cBtnIconOnly, .composerControls .compactButton, .composerRight button { min-width: 44px; }
+  .instructionChip { min-height: 40px; }
+}

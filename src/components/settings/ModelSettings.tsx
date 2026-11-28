@@ -16,13 +16,19 @@ import {
   listModelServices,
   migrateLegacyModelCredential,
   resolveModelService,
+  removeModelService,
   saveModelService,
   selectDefaultModelService,
   setApiBaseUrl,
+  setTurnChoice,
+  turnChoiceScope,
   setApiProtocol,
   setReasoningEffort,
   useSettings,
 } from '../../services/settings.js'
+import { useChatStore, getComposerOptions } from '../../services/chat/store.js'
+import { backToChatView } from '../modals/workspaceModalsState.js'
+import { useProjectWorkspace } from '../../services/project/workspace.js'
 import { useModelChoices } from '../../services/modelChoices.js'
 import { useTranslate } from '../../i18n/index.js'
 import { createId } from '../../utils/id.js'
@@ -30,7 +36,7 @@ import { saveLocalBlob } from '../../utils/saveLocalFile.js'
 import { Button } from '../base/Button.js'
 import { Select, type SelectOption } from '../base/Select.js'
 import { ApiKeyConfirm, ApiKeyField, useApiKeyEditor } from './ApiKeyField.js'
-import { ensureModelCredential, useSettingsDialog } from './settingsDialogState.js'
+import { closeSettings, ensureModelCredential, useSettingsDialog } from './settingsDialogState.js'
 import { useApiKeyForm } from './useApiKeyForm.js'
 import styles from './Settings.module.css'
 
@@ -233,7 +239,7 @@ export const BuiltInModelSettings = () => {
   }, [requested])
 
   return (
-    <section ref={cardRef} className={styles.sCard} aria-label={zh ? '内置 DeepSeek 服务' : 'Built-in DeepSeek service'}>
+    <section ref={cardRef} data-builtin-model-settings className={styles.sCard} aria-label={zh ? '内置 DeepSeek 服务' : 'Built-in DeepSeek service'}>
       <div>
         <h4 className={styles.sCardTitle}>{zh ? '内置 DeepSeek 服务' : 'Built-in DeepSeek service'}</h4>
         <p className={styles.sCardDesc}>{zh
@@ -255,6 +261,18 @@ export const BuiltInModelSettings = () => {
       </div>
       <ApiKeyField editor={editor} />
       {isMobile && <ApiKeyConfirm editor={editor} />}
+      {editor.configured && !editor.editing && (
+        <Button size="s" onClick={() => {
+          const {activeId,sessions} = useChatStore.getState()
+          const projectId = activeId ? sessions.find((chat) => chat.id === activeId)?.projectId :
+            useProjectWorkspace.getState().activeProjectId
+          const previous = getComposerOptions(activeId).service
+          const builtin = previous.id.startsWith('builtin:') ? previous.id : 'builtin:' + useSettings.getState().apiModel
+          setTurnChoice(turnChoiceScope(activeId, projectId), {modelServiceId:builtin})
+          backToChatView()
+          closeSettings()
+        }}>{zh ? '使用 DeepSeek 聊天' : 'Chat with DeepSeek'}</Button>
+      )}
     </section>
   )
 }
@@ -336,6 +354,23 @@ export const ModelProfiles = () => {
   const [status, setStatus] = useState<{ error: boolean; text: string } | null>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   const profiles = settings.modelServices
+  const [confirmRemove, setConfirmRemove] = useState<ModelService | null>(null)
+  const [removing, setRemoving] = useState(false)
+  const remove = async (profile: ModelService) => {
+    if (removing) { return }
+    setRemoving(true)
+    try {
+      await removeModelService(profile)
+      setConfirmRemove(null)
+      if (draft?.id === profile.id) { setDraft(null) }
+      if (credentialServiceId === profile.id) { useSettingsDialog.setState({credentialServiceId:null,credentialBaseUrl:null}) }
+      setStatus({error:false,text:zh ? '已移除模型连接。' : 'Model connection removed.'})
+    } catch (error) {
+      issue(error)
+    } finally {
+      setRemoving(false)
+    }
+  }
 
   useEffect(() => {
     if (credentialServiceId) {
@@ -403,8 +438,18 @@ export const ModelProfiles = () => {
           setDraft(profile)
           setStatus(null)
         }}>{zh ? '高级设置' : 'Advanced settings'}</Button>}
+        <Button size="s" variant="dangerOutlined" disabled={removing}
+          onClick={() => {setConfirmRemove(profile);setStatus(null)}}>{zh ? '移除' : 'Remove'}</Button>
       </div>
     </div>)}
+    {confirmRemove && <div className={styles.sField} role="group" aria-label={zh ? '确认移除连接' : 'Confirm connection removal'}>
+      <p>{zh ? '移除「' + confirmRemove.label + '」及此连接保存的凭据？已生成的回答会保留。' :
+        'Remove “' + confirmRemove.label + '” and its saved credentials? Existing replies will stay in your history.'}</p>
+      <div className={styles.settingsActions}>
+        <Button size="s" variant="outlined" disabled={removing} onClick={() => setConfirmRemove(null)}>{zh ? '取消' : 'Cancel'}</Button>
+        <Button size="s" variant="danger" disabled={removing} onClick={() => void remove(confirmRemove)}>{zh ? '确认移除' : 'Remove connection'}</Button>
+      </div>
+    </div>}
     {draft ? <>
       <form className={styles.sField} onSubmit={(event) => {
         event.preventDefault()

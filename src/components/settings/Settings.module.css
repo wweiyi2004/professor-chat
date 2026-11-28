@@ -685,3 +685,40 @@
 .modelField { display: grid; gap: 6px; min-width: 0; }
 .batchModels > summary { cursor: pointer; font-size: 13px; color: var(--ink-2); }
 .batchModels .catalogPanel { margin-top: 8px; }
+
+.connectionRoutes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.connectionRoutes button {
+  padding: 9px 10px;
+  min-height: 42px;
+  font: inherit;
+  font-weight: 600;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--r-sm);
+  cursor: pointer;
+}
+.connectionRoutes button[aria-pressed=true] {
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+.connectionDefault { display: flex; align-items: center; gap: 6px; }
+.connectionResult {
+  display: grid;
+  gap: 6px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border-subtle);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.connectionResult button { justify-self: start; }
+
+.updateAuto { display: flex; gap: 8px; align-items: center; margin: 12px 0 2px; cursor: pointer; }
+.updateActions { display: flex; gap: 8px; flex-wrap: wrap; margin: 10px 0; }
+.updateNotes { white-space: pre-wrap; overflow-wrap: anywhere; }
+.updateError { color: var(--dsw-alias-red, var(--ink)); }

@@ -1,7 +1,9 @@
+import { DeleteWorkspaceItemButton } from './DeleteWorkspaceItemButton.js'
+import { prepareAttachmentSelection } from '../../services/chat/inlineAttachments.js'
 import clsx from 'clsx'
 import { useEffect, useRef, useState } from 'react'
 import { formatSize } from '../../services/attachments.js'
-import { addDraftFiles, getDraftKey } from '../../services/chat/drafts.js'
+import { addDraftFiles, getDraft, getDraftKey, queueDraftFiles } from '../../services/chat/drafts.js'
 import { getComposerOptions, newChat, useChatStore } from '../../services/chat/store.js'
 import type { ReasoningEffort } from '../../services/api/types.js'
 import type { TurnPreferences } from '../../services/modelServices.js'
@@ -13,8 +15,6 @@ import {
   projectCore,
   proposeWorkspaceMemory,
   readWorkspaceAssetBytes,
-  removeWorkspaceAsset,
-  removeWorkspaceProject,
   selectActiveProject,
   updateWorkspaceProjectInstruction,
   updateWorkspaceProjectPreferences,
@@ -163,20 +163,27 @@ const ProjectPageContent = ({ targetId }: { targetId: string | null }) => {
       showToast(zh ? '当前模型不支持原件附件。可打开资料并引用摘录。' : 'This model accepts excerpts. Open the file to quote an excerpt.')
       return
     }
+    const key = getDraftKey(targetId, project.id)
     try {
-      const bytes = await readWorkspaceAssetBytes(assetId, project.id)
-      const file = new File([bytes as BlobPart], name, { type: mimeType || 'application/octet-stream' })
-      const err = addDraftFiles(getDraftKey(targetId, project.id), [file], null, [assetId])
-      if (err) {
-        showToast(err)
-      } else {
-        if (!targetId) {
-          selectActiveProject(project.id)
-          newChat()
+      await queueDraftFiles(key, async valid => {
+        const bytes = await readWorkspaceAssetBytes(assetId, project.id)
+        const file = new File([bytes as BlobPart], name, { type: mimeType || 'application/octet-stream' })
+        const checked = await prepareAttachmentSelection([file], getDraft(key).attachments.length, service.capabilities, zh,
+          getDraft(key).attachments.reduce((sum, a) => sum + a.file.size, 0))
+        if (!valid()) { return }
+        if (!checked.files.length) { showToast(checked.problems.join(' · ')); return }
+        const err = addDraftFiles(key, checked.files, null, [assetId])
+        if (err) {
+          showToast(err)
+        } else {
+          if (!targetId) {
+            selectActiveProject(project.id)
+            newChat()
+          }
+          backToChatView()
+          showToast(zh ? `已附加「${name}」到项目对话草稿` : `Attached "${name}" to project draft`)
         }
-        backToChatView()
-        showToast(zh ? `已附加「${name}」到项目对话草稿` : `Attached "${name}" to project draft`)
-      }
+      })
     } catch (err) {
       showToast(err instanceof Error ? err.message : String(err))
     }
@@ -201,7 +208,7 @@ const ProjectPageContent = ({ targetId }: { targetId: string | null }) => {
                 {zh ? `${projectSessions.length} 个会话` : `${projectSessions.length} chats`}
               </span>
               <span className={styles.sPill}>
-                {zh ? `${projectAssets.length} 份已解析资料` : `${projectAssets.length} parsed files`}
+                {zh ? `${projectAssets.length} 份资料` : `${projectAssets.length} files`}
               </span>
               <span className={clsx(styles.sPill, styles.sPillOk)}>
                 {zh
@@ -355,7 +362,7 @@ const ProjectPageContent = ({ targetId }: { targetId: string | null }) => {
                       <span className={styles.catalogMeta}>
                         {firstChunk
                           ? formatLocator(firstChunk.locator)
-                          : asset.kind.toUpperCase()}{' '}
+                          : asset.parseNotice || asset.kind.toUpperCase()}{' '}
                         · {formatSize(asset.sizeBytes)}
                       </span>
                     </button>
@@ -369,15 +376,8 @@ const ProjectPageContent = ({ targetId }: { targetId: string | null }) => {
                       {zh ? '引用到对话' : 'Attach'}
                     </button>
                     <ProjectChartAction asset={asset} className={styles.cardAction} />
-                    <button
-                      type="button"
-                      className={styles.iconBtn}
-                      aria-label={zh ? '删除资料' : 'Delete file'}
-                      disabled={projectAssets.some((item) => item.sourceAssetId === asset.id)}
-                      onClick={() => void removeWorkspaceAsset(asset.id)}
-                    >
-                      <V2Icon name="trash" size={14} />
-                    </button>
+                    <DeleteWorkspaceItemButton asset={asset} iconOnly className={styles.iconBtn}
+                      disabled={projectAssets.some(item => item.sourceAssetId === asset.id)} />
                   </div>
                 )
               })
@@ -486,19 +486,8 @@ const ProjectPageContent = ({ targetId }: { targetId: string | null }) => {
         </div>
 
         <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 8 }}>
-          <button
-            type="button"
-            className={clsx(styles.sBtn, styles.sBtnSm, styles.sBtnDanger)}
-            onClick={() => {
-              void removeWorkspaceProject(project.id).then(() => {
-                backToChatView()
-                showToast(zh ? `已删除项目「${project.name}」` : `Deleted "${project.name}"`)
-              })
-            }}
-          >
-            <V2Icon name="trash" size={13} />
-            <span>{zh ? '删除此项目' : 'Delete project'}</span>
-          </button>
+          <DeleteWorkspaceItemButton project={project} className={clsx(styles.sBtn, styles.sBtnSm, styles.sBtnDanger)}
+            onDeleted={backToChatView} />
         </div>
       </div>
     </div>

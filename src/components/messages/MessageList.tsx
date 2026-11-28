@@ -1,13 +1,15 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   buildMessageVersions,
   getVisibleMessages,
   type MessageVersions,
 } from '../../services/chat/branches.js'
-import { selectMessageVersion } from '../../services/chat/store.js'
-import type { Session } from '../../services/chat/types.js'
-import { closeSearchPanel } from '../search/searchPanelState.js'
-import { useWorkspaceModals } from '../modals/workspaceModalsState.js'
+import { setDraftQuote } from '../../services/chat/drafts.js'
+import type { MessageQuote, Session } from '../../services/chat/types.js'
+import { useSettings } from '../../services/settings.js'
+import { useReadingNavigation } from './useReadingNavigation.js'
+import { quoteBlockIndex } from './readingPositions.js'
+import { showToast } from '../base/toastState.js'
 import { AssistantMessage } from './AssistantMessage.js'
 import { ScrollToBottomContext } from './scrollContext.js'
 import { UserMessage } from './UserMessage.js'
@@ -29,17 +31,59 @@ const getUploadRetryId = (messages: Message[], streaming: boolean) => {
 }
 import styles from './MessageList.module.css'
 
-/** 距底部小于该值时视为在底部，流式内容增长时跟随 */
-const STICKY_THRESHOLD = 40
 const EMPTY_VERSIONS: MessageVersions = { ids: [], index: -1 }
 
 export const MessageList = ({ session, streaming }: { session: Session; streaming: boolean }) => {
-  const scrollRef = useRef<HTMLDivElement>(null)
-  const contentRef = useRef<HTMLDivElement>(null)
-  const stickyRef = useRef(true)
-  const scrollTopRef = useRef(0)
-  const restoreScrollRef = useRef<{ messageId: string; top: number } | null>(null)
+  const zh = useSettings((state) => state.locale === 'zh-CN')
   const messages = getVisibleMessages(session)
+  const nav = useReadingNavigation(session, messages, zh)
+  const { contentRef, turnFor } = nav
+  const quoteRef = useRef<MessageQuote | null>(null)
+  const [canQuote, setCanQuote] = useState(false)
+  useEffect(() => {
+    const onSelection = () => {
+      const selection = window.getSelection()
+      const range = selection?.rangeCount ? selection.getRangeAt(0) : null
+      const messageFor = (node: Node | undefined) =>
+        (node instanceof Element ? node : node?.parentElement)?.closest<HTMLElement>(
+          '[data-message-id]'
+        )
+      const start = messageFor(range?.startContainer)
+      const end = messageFor(range?.endContainer)
+      const text = selection?.toString().trim()
+      if (!text || !start || start !== end || !contentRef.current?.contains(start)) {
+        quoteRef.current = null
+        setCanQuote(false)
+        return
+      }
+      const rowId = start.dataset.messageId
+      if (!rowId) {
+        return
+      }
+      quoteRef.current = {
+        sessionId: session.id,
+        messageId: rowId,
+        turn: turnFor(rowId),
+        text,
+        blockIndex: range ? quoteBlockIndex(start, range.startContainer) : undefined,
+      }
+      setCanQuote(true)
+    }
+    document.addEventListener('selectionchange', onSelection)
+    onSelection()
+    return () => document.removeEventListener('selectionchange', onSelection)
+  }, [session.id, contentRef, turnFor])
+  const quoteSelection = () => {
+    const quote = quoteRef.current
+    if (!quote) {
+      return
+    }
+    setDraftQuote(session.id, quote)
+    window.getSelection()?.removeAllRanges()
+    const text = document.querySelector<HTMLTextAreaElement>('footer textarea')
+    text?.focus({ preventScroll: true })
+    showToast(zh ? '引文已加入草稿' : 'Quote added to draft')
+  }
   const [previousVersions, setPreviousVersions] = useState(() =>
     buildMessageVersions(session, new Map())
   )
@@ -50,132 +94,75 @@ export const MessageList = ({ session, streaming }: { session: Session; streamin
   if (versions !== previousVersions) {
     setPreviousVersions(versions)
   }
-  const lastMessageId = messages.at(-1)?.id
-  const scrollToBottom = useCallback(() => {
-    const el = scrollRef.current
-    if (el && stickyRef.current) {
-      el.scrollTop = el.scrollHeight
-      scrollTopRef.current = el.scrollTop
-    }
-  }, [])
-
-  // 内容、键盘和输入框高度变化时，继续遵循当前跟随状态。
-  useLayoutEffect(() => {
-    const content = contentRef.current
-    const scroll = scrollRef.current
-    if (!content || !scroll) {
-      return
-    }
-    const observer = new ResizeObserver(scrollToBottom)
-    observer.observe(content)
-    observer.observe(scroll)
-    return () => observer.disconnect()
-  }, [scrollToBottom])
-
-  // 切换版本后将选择器留在原位置，避免回答长短变化导致操作区跳出视口。
-  useLayoutEffect(() => {
-    const anchor = restoreScrollRef.current
-    const scroll = scrollRef.current
-    if (anchor && scroll) {
-      const switcher = scroll.querySelector<HTMLElement>(
-        `[data-message-version="${CSS.escape(anchor.messageId)}"]`
-      )
-      if (switcher) {
-        scroll.scrollTop += switcher.getBoundingClientRect().top - anchor.top
-      }
-      restoreScrollRef.current = null
-      return
-    }
-    stickyRef.current = true
-    scrollToBottom()
-  }, [session.id, lastMessageId, scrollToBottom])
-
-  useEffect(closeSearchPanel, [session.id, lastMessageId])
-
-  const scrollTarget = useWorkspaceModals((state) => state.scrollTarget)
-  useEffect(() => {
-    if (!scrollTarget || scrollTarget.sessionId !== session.id) {
-      return
-    }
-    const scroll = scrollRef.current
-    const el = scroll?.querySelector<HTMLElement>(
-      `[data-message-id="${CSS.escape(scrollTarget.messageId)}"]`
-    )
-    if (el) {
-      stickyRef.current = false
-      el.scrollIntoView({ behavior: 'smooth', block: 'center' })
-    }
-  }, [session.id, scrollTarget])
-
-  const selectVersion = useCallback(
-    (messageId: string, anchorTop: number) => {
-      if (streaming) {
-        return
-      }
-      restoreScrollRef.current = { messageId, top: anchorTop }
-      stickyRef.current = false
-      closeSearchPanel()
-      selectMessageVersion(session.id, messageId)
-    },
-    [session.id, streaming]
-  )
-
-  // 仅消息列表滚动，输入区在窗口尺寸变化时仍保持可见。
-  useLayoutEffect(() => {
-    const el = scrollRef.current
-    if (!el) {
-      return
-    }
-    if (stickyRef.current) {
-      scrollToBottom()
-    } else {
-      el.scrollTop = scrollTopRef.current
-    }
-    const onScroll = () => {
-      const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < STICKY_THRESHOLD
-      // 仅在用户向上滚动时停止跟随底部，布局或内容增高时保持跟随状态。
-      if (nearBottom) {
-        stickyRef.current = true
-      } else if (el.scrollTop < scrollTopRef.current) {
-        stickyRef.current = false
-      }
-      scrollTopRef.current = el.scrollTop
-    }
-    el.addEventListener('scroll', onScroll, { passive: true })
-    return () => el.removeEventListener('scroll', onScroll)
-  }, [scrollToBottom])
-
   const lastIndex = messages.length - 1
   const uploadRetryId = getUploadRetryId(messages, streaming)
   return (
-    <ScrollToBottomContext.Provider value={scrollToBottom}>
-      <div ref={scrollRef} className={styles.scroll}>
-        <div ref={contentRef} className={styles.column}>
-          {messages.map((message, index) =>
-            message.role === 'user' ? (
-              <UserMessage
-                key={message.id}
-                sessionId={session.id}
-                message={message}
-                retryUploadId={uploadRetryId}
-                isFirst={index === 0}
-                isLast={index === lastIndex || index === lastIndex - 1}
-                busy={streaming}
-                versions={versions.get(message.id) ?? EMPTY_VERSIONS}
-                onSelectVersion={selectVersion}
-              />
-            ) : (
-              <AssistantMessage
-                key={message.id}
-                sessionId={session.id}
-                message={message}
-                isLast={index === lastIndex}
-                streaming={streaming && index === lastIndex}
-                busy={streaming}
-                versions={versions.get(message.id) ?? EMPTY_VERSIONS}
-                onSelectVersion={selectVersion}
-              />
-            )
+    <ScrollToBottomContext.Provider value={nav.align}>
+      <div className={styles.viewport}>
+        <div ref={nav.scrollRef} className={styles.scroll}>
+          <div ref={nav.contentRef} className={styles.column}>
+            {messages.map((message, index) =>
+              message.role === 'user' ? (
+                <UserMessage
+                  key={message.id}
+                  sessionId={session.id}
+                  message={message}
+                  retryUploadId={uploadRetryId}
+                  isFirst={index === 0}
+                  isLast={index === lastIndex || index === lastIndex - 1}
+                  busy={streaming}
+                  versions={versions.get(message.id) ?? EMPTY_VERSIONS}
+                  onSelectVersion={nav.selectVersion}
+                />
+              ) : (
+                <AssistantMessage
+                  key={message.id}
+                  sessionId={session.id}
+                  message={message}
+                  isLast={index === lastIndex}
+                  streaming={streaming && index === lastIndex}
+                  busy={streaming}
+                  versions={versions.get(message.id) ?? EMPTY_VERSIONS}
+                  onSelectVersion={nav.selectVersion}
+                />
+              )
+            )}
+          </div>
+        </div>
+        <div className={styles.readingControls} aria-label={zh ? '阅读操作' : 'Reading controls'}>
+          {canQuote && (
+            <button
+              type="button"
+              onPointerDown={(event) => event.preventDefault()}
+              onClick={quoteSelection}
+            >
+              {zh ? '引用并追问' : 'Quote in reply'}
+            </button>
+          )}
+          {nav.mode !== 'follow' ? (
+            <button type="button" onClick={nav.latest}>
+              <span aria-hidden="true">↓ </span>
+              {zh ? '回到最新' : 'Jump to latest'}
+              {streaming && (
+                <span
+                  className={styles.generatingDot}
+                  aria-label={zh ? '正在生成' : 'Generating'}
+                />
+              )}
+            </button>
+          ) : (
+            <>
+              {nav.returnPoint && (
+                <button type="button" onClick={nav.back}>
+                  {zh ? '返回阅读位置' : 'Back to reading position'}
+                </button>
+              )}
+              {streaming && (
+                <button type="button" onClick={nav.pause}>
+                  {zh ? '暂停跟随' : 'Pause scrolling'}
+                </button>
+              )}
+            </>
           )}
         </div>
       </div>

@@ -84,11 +84,7 @@ export const keywordsOf = (s: string) =>
     .split(/[,，;；\n]+/)
     .map((w) => w.trim())
     .filter(Boolean)
-export function instructionFor(
-  question: string,
-  local?: string,
-  data = useWorkbench.getState().data
-) {
+export function selectedSkillFor(question: string, data = useWorkbench.getState().data) {
   const text = question.toLocaleLowerCase()
   const explicit = [...data.skills]
     .sort((a, b) => b.name.length - a.name.length)
@@ -103,11 +99,14 @@ export function instructionFor(
     skill,
     score: keywordsOf(skill.keywords).filter((w) => text.includes(w)).length,
   }))
-  const active =
-    explicit ??
+  return explicit ??
     (data.autoSkills
       ? matches.filter((s) => s.score).sort((a, b) => b.score - a.score)[0]?.skill
       : undefined)
+}
+
+export function instructionFor(question: string, local?: string, data = useWorkbench.getState().data) {
+  const active = selectedSkillFor(question, data)
   return (
     [data.globalInstruction.trim(), active?.instructions.trim(), local?.trim()]
       .filter(Boolean)

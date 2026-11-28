@@ -9,15 +9,15 @@ export function catalogCapabilities(raw: unknown): ModelCapabilities {
     m.input_modalities ??
     architecture?.input_modalities ??
     (m.modalities as { input?: string[] } | undefined)?.input
+  const imageInput = (Array.isArray(modalities) && modalities.includes('image')) ||
+    caps.vision === true || m.vision === true
+  const declaresImageInput = Array.isArray(modalities) || typeof caps.vision === 'boolean' || typeof m.vision === 'boolean'
   const tools = Array.isArray(m.supported_tools) ? m.supported_tools : []
   const params = Array.isArray(m.supported_parameters) ? m.supported_parameters : []
   return {
     deepSeek: false,
     attachments: true,
-    vision:
-      (Array.isArray(modalities) && modalities.includes('image')) ||
-      caps.vision === true ||
-      m.vision === true,
+    ...(declaresImageInput ? { vision: imageInput } : {}),
     thinking:
       m.thinking === true ||
       caps.reasoning === true ||

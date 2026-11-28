@@ -7,6 +7,9 @@ import { IconCloseFill14, IconRefreshOutline16 } from '../base/icons.js'
 import { Tooltip } from '../base/Tooltip.js'
 import { FileCard } from '../files/FileCard.js'
 import { useFileView } from '../files/useFileView.js'
+import { AttachmentReadInfo } from '../files/AttachmentReadInfo.js'
+import readStyles from '../files/AttachmentReadInfo.module.css'
+import { DEFAULT_MODEL_CAPABILITIES, type ModelCapabilities } from '../../services/modelServices.js'
 import styles from './ChatInput.module.css'
 
 const UPLOADING: UploadTask = { status: 'uploading' }
@@ -14,10 +17,12 @@ const UPLOADING: UploadTask = { status: 'uploading' }
 /** 列表只随草稿附件变化更新；每张卡片独立订阅自己的上传状态。 */
 export const DraftAttachments = memo(function DraftAttachments({
   items,
+  capabilities = DEFAULT_MODEL_CAPABILITIES,
   onRetry,
   onRemove,
 }: {
   items: DraftAttachment[]
+  capabilities?: ModelCapabilities
   onRetry: (id: string) => void
   onRemove: (id: string) => void
 }) {
@@ -27,12 +32,14 @@ export const DraftAttachments = memo(function DraftAttachments({
   return (
     <div className={styles.attachments}>
       {items.map((item) => (
-        <AttachmentItem
-          key={item.id}
-          item={item}
-          onRetry={() => onRetry(item.id)}
-          onRemove={() => onRemove(item.id)}
-        />
+        <div key={item.id} className={readStyles.item}>
+          <AttachmentItem
+            item={item}
+            onRetry={() => onRetry(item.id)}
+            onRemove={() => onRemove(item.id)}
+          />
+          <AttachmentReadInfo file={item.file} capabilities={capabilities} />
+        </div>
       ))}
     </div>
   )

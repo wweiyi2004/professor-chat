@@ -556,6 +556,40 @@ pub async fn model_profile_matching_ids<R: Runtime>(
     .map_err(|err| err.to_string())?
 }
 
+fn delete_secret<R: Runtime>(app: &AppHandle<R>, slot: &str) -> Result<(), String> {
+    #[cfg(target_os = "android")]
+    return crate::android_platform::android_credential_delete(app.clone(), slot.to_owned()).map(|_| ());
+    #[cfg(windows)]
+    {
+        let _ = app;
+        return crate::windows_platform::windows_credential_delete(slot.to_owned()).map(|_| ());
+    }
+    #[cfg(not(any(windows, target_os = "android")))]
+    {
+        let _ = (app, slot);
+        Err("Native model credentials are unavailable".into())
+    }
+}
+
+#[tauri::command]
+pub async fn model_profile_forget<R: Runtime>(
+    app: AppHandle<R>, state: State<'_, ModelHttp>, base_url: String, service_id: String,
+) -> Result<(), String> {
+    if crate::chatgpt::is_profile(Some(&service_id)) {
+        return crate::chatgpt::chatgpt_logout(app, Some(service_id)).await;
+    }
+    let base = parse_base_url(&base_url)?;
+    let slot = profile_credential_id(&base, Some(&service_id))?;
+    let _guard = state.credential_write.lock().await;
+    spawn_blocking(move || {
+        if base.as_str().trim_end_matches('/') == crate::billing::OD &&
+            let Some(key) = read_secret(&app, &slot)? {
+            delete_secret(&app, &crate::billing::control_slot(&slot, &key))?;
+        }
+        delete_secret(&app, &slot)
+    }).await.map_err(|e| e.to_string())?
+}
+
 #[tauri::command]
 pub async fn model_profile_store_key<R: Runtime>(
     app: AppHandle<R>,

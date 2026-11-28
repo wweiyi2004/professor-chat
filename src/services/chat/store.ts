@@ -40,7 +40,7 @@ import {
   builtinServiceId, DEFAULT_MODEL_CAPABILITIES, modelConfigurationId, modelProfileId,
 } from '../modelServices.js'
 import { formatLocator } from '../project/parsers.js'
-import { appendBranch, getVisibleMessages, normalizeSession, selectVersion } from './branches.js'
+import { appendBranch, getVisibleMessages, normalizeSession, selectPathToMessage, selectVersion } from './branches.js'
 import * as db from './db.js'
 import {
   clearAllDrafts,
@@ -48,6 +48,10 @@ import {
   clearSentDraft,
   getDraft,
   getDraftKey,
+  initDrafts,
+  flushDrafts,
+  waitForDraftFiles,
+  useDrafts,
   prepareDraftMessage,
 } from './drafts.js'
 import { createLatestReminder } from './latestReminder.js'
@@ -272,6 +276,24 @@ export const reopenChatAfterShutdownError = () => {
   preparingExit = false
 }
 
+/** A UI patch must never stop a model request to make way for reloading. */
+export async function prepareUiReload() {
+  const state = get()
+  if (!state.ready || preparingExit || state.importingHistory || pendingSubmissions.size ||
+      activeReplies.size || deletionTasks.size || useDrafts.getState().reading.size || Object.keys(state.streaming).length) {
+    throw Error('UPDATE_BUSY')
+  }
+  preparingExit = true
+  try {
+    await flushDrafts()
+    await Promise.all([...unsavedSessions].map(persist))
+    if (unsavedSessions.size) { throw Error('UPDATE_STORAGE') }
+  } catch (error) {
+    preparingExit = false
+    throw error
+  }
+}
+
 export const prepareChatShutdown = async () => {
   const chinese = useSettings.getState().locale === 'zh-CN'
   if (get().importingHistory) {
@@ -282,11 +304,13 @@ export const prepareChatShutdown = async () => {
     )
   }
   preparingExit = true
+  await waitForDraftFiles()
   await Promise.all(pendingSubmissions.values())
   for (const controller of Object.values(get().streaming)) {
     controller.abort()
   }
   await Promise.all(activeReplies.values())
+  await flushDrafts()
   await Promise.all([...unsavedSessions].map(persist))
   if (unsavedSessions.size) {
     throw new Error(chinese ? '部分会话未能保存。' : 'Some conversations could not be saved.')
@@ -437,7 +461,7 @@ export const initChat = (): Promise<void> => {
   set({ initError: false })
   initTask = (async () => {
     try {
-      await initProjectWorkspace()
+      await Promise.all([initProjectWorkspace(), initDrafts()])
       revisionSubscription ??= db.subscribeSessionRevisions(({ sessionId, revision }) => {
         if (!unsavedSessions.has(sessionId) && !pendingSubmissions.has(sessionId) && !getStreamController(sessionId)) {
           void applySessionSnapshot(sessionId, revision).catch(db.reportStorageError('read session revision'))
@@ -928,6 +952,7 @@ export const appendImageTurn = async (
 export const sendMessage = (targetSessionId: string | null, commandId = createId()): Promise<boolean> => {
   const activeProjectId = useProjectWorkspace.getState().activeProjectId
   const key = getDraftKey(targetSessionId, activeProjectId)
+  if (useDrafts.getState().reading.has(key)) { return Promise.resolve(false) }
   const existing = pendingSubmissions.get(key)
   if (existing) {
     return existing
@@ -985,7 +1010,7 @@ const submitDraft = async (
           createdAt: now,
           updatedAt: now,
           projectId: project?.id,
-          systemInstruction: project?.defaultInstruction.trim() || undefined,
+          systemInstruction: (draft.sessionInstruction ?? project?.defaultInstruction)?.trim() || undefined,
           projectPreferences: project?.defaultTurnPreferences,
           messages: [],
           rootMessageId: null,
@@ -999,6 +1024,7 @@ const submitDraft = async (
       id: createId(),
       role: 'user',
       content: text,
+      ...(draft.quote ? { quote: draft.quote } : {}),
       referencedAssetIds,
       referencedChunks,
       files: files.map(({ id, serverId, remoteIds, name, size, isImage, mimeType }) => ({
@@ -1006,7 +1032,7 @@ const submitDraft = async (
       })),
       createdAt: now,
     }
-    const reply = createReply(instructionFor(text, current.systemInstruction), options)
+    const reply = createReply(draft.omitInstructions ? undefined : instructionFor(text, current.systemInstruction), options)
     const session = { ...appendBranch(current, history.at(-1)?.id ?? null, [question, reply]), updatedAt: now }
     if (targetSessionId && unsavedSessions.has(targetSessionId)) {
       await persist(targetSessionId)
@@ -1105,7 +1131,7 @@ export const editMessage = (
   const index = path.findIndex((message) => message.id === messageId)
   const previous = path[index]
   const text = content.trim()
-  if (previous?.role !== 'user' || (!text && previous.files.length === 0)) {
+  if (previous?.role !== 'user' || (!text && !previous.quote && previous.files.length === 0)) {
     return false
   }
   if (previous.files.length > 0 && !options.service.capabilities.attachments) { return false }
@@ -1114,6 +1140,7 @@ export const editMessage = (
     role: 'user',
     content: text,
     files: previous.files,
+    quote: previous.quote,
     referencedAssetIds: previous.referencedAssetIds,
     referencedChunks: previous.referencedChunks,
     createdAt: Date.now(),
@@ -1137,6 +1164,18 @@ export const selectMessageVersion = (sessionId: string, messageId: string) => {
   }
   updateSession(sessionId, (session) => selectVersion(session, messageId))
   persist(sessionId)
+}
+
+export const revealMessageBranch = (sessionId: string, messageId: string): boolean => {
+  const current = getSession(sessionId)
+  if (!current || !current.messages.some(m => m.id === messageId)) { return false }
+  if (getVisibleMessages(current).some(m => m.id === messageId)) { return true }
+  if (get().importingHistory || deletingSessions.has(sessionId) || pendingSubmissions.has(sessionId) || getStreamController(sessionId)) { return false }
+  const selected = selectPathToMessage(current, messageId)
+  if (selected === current) { return false }
+  updateSession(sessionId, () => selected)
+  persist(sessionId)
+  return true
 }
 
 /** 继续最后一条未完成的回答：保留原消息与开关，仅将新流的内容追加到原块之后。 */
@@ -1572,7 +1611,7 @@ const streamReply = async (
           } else {
             const withoutFiles = (message: UserMessage): UserMessage => ({
               ...message,
-              content: message.content || message.files.map((file) => `[${file.name}]`).join('\n'),
+              content: [message.content, ...message.files.map(file => '[Attachment contents unavailable to this model: ' + file.name + ']')].filter(Boolean).join('\n'),
               files: [],
             })
             prepared = {
@@ -1788,7 +1827,15 @@ const streamReply = async (
       }
     }
   } finally {
-    titleRequests.delete(controller)
+    if (titleRequests.delete(controller) && reply.status === 'done') {
+      updateSession(sessionId, session => {
+        if (session.title) { return session }
+        const first = getVisibleMessages(session).find(m => m.role === 'user')
+        if (first?.role !== 'user') { return session }
+        const title = (first.content || first.files[0]?.name || first.quote?.text || '').trim().replace(/\s+/g, ' ').slice(0, 60)
+        return title ? { ...session, title } : session
+      })
+    }
     streamFlushes.delete(sessionId)
     cancelAnimationFrame(frame)
     updateReply(sessionId, reply)

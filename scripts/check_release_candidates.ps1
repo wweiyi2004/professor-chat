@@ -8,7 +8,11 @@ param(
     [string] $CompilerCacheFrom,
     [ValidateSet('arm64-v8a', 'x86_64')]
     [string[]] $AndroidAbi = @('x86_64', 'arm64-v8a'),
-    [switch] $PrepareOnly
+    [switch] $PrepareOnly,
+    [switch] $PublicRelease,
+    [string] $ReleaseNotesFile,
+    [string] $MinimumUpdateHostVersion = '0.1.13',
+    [ValidateRange(1, 2147483647)] [int] $NativeUpdateApi = 1
 )
 
 $ErrorActionPreference = 'Stop'
@@ -18,7 +22,20 @@ if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'Expected a three-part release
 $stamp = (Get-Date).ToUniversalTime().ToString('yyyyMMddTHHmmssfffZ')
 $runId = "$version-$stamp"
 $workDirectory = Join-Path ([IO.Path]::GetTempPath()) "professor-chat-release-$runId"
-$resultDirectory = Join-Path $projectRoot "output/m4-qa/$runId"
+$resultDirectory = if ($PublicRelease) {
+    if ($Platform -ne 'Both' -or @($AndroidAbi | Sort-Object -Unique).Count -ne 2) {
+        throw 'A public release requires Windows x64, Android arm64 and Android x86_64'
+    }
+    if (-not $PrepareOnly) {
+        if (-not $ReleaseNotesFile) { throw 'Pass -ReleaseNotesFile with the notes to embed in the signed feed' }
+        $ReleaseNotesFile = (Resolve-Path -LiteralPath $ReleaseNotesFile).Path
+    }
+    Join-Path $projectRoot "output/m13-sign/releases/$runId"
+} else {
+    Join-Path $projectRoot "output/m4-qa/$runId"
+}
+$releaseSigner = Join-Path $projectRoot 'scripts/release_sign.py'
+$androidPublicPin = Join-Path $projectRoot 'scripts/android-release-cert.sha256'
 New-Item -ItemType Directory -Path $workDirectory, $resultDirectory | Out-Null
 
 function Invoke-Checked([string] $Executable, [string[]] $CommandArgs) {
@@ -29,7 +46,7 @@ function Invoke-Checked([string] $Executable, [string[]] $CommandArgs) {
 function Copy-SourceTree([string] $Source, [string] $Destination) {
     & robocopy $Source $Destination /E /XJ /NFL /NDL /NJH /NJS /NP /R:2 /W:1 `
         /XD target build .gradle .kotlin .tauri jniLibs `
-        /XF local.properties tauri.properties '*.apk' '*.keystore' '*.jks' | Out-Null
+        /XF local.properties tauri.properties '*.apk' '*.keystore' '*.jks' '*.p12' '*.pfx' '*.dpapi' | Out-Null
     if ($LASTEXITCODE -gt 7) { throw "Failed to copy $Source" }
 }
 
@@ -88,16 +105,38 @@ Save-Manifest
 Write-Output $manifestPath
 if ($PrepareOnly) { return }
 
-function Add-Artifact([string] $File, [string] $Target, [string] $Certificate = '') {
+function Add-Artifact([string] $File, [string] $Target, [string] $Certificate = '', [string] $AlignedApk = '') {
     $item = Get-Item -LiteralPath $File
-    $manifest.artifacts += [ordered]@{
+    $record = [ordered]@{
         target = $Target
         file = $item.Name
         bytes = $item.Length
         sha256 = (Get-FileHash -LiteralPath $item.FullName).Hash.ToLowerInvariant()
-        testCertificateSha256 = $Certificate
     }
+    if ($PublicRelease) {
+        if ($Certificate) {
+            $record.releaseCertificateSha256 = $Certificate
+            $record.legacyCertificateSha256 = $AndroidTestCertificateSha256
+            $record.rotationMinSdkVersion = 28
+            $record.legacyPermissionCapability = $true
+            $record.unsignedAlignedSha256 = (Get-FileHash -LiteralPath $AlignedApk).Hash.ToLowerInvariant()
+        }
+    } else {
+        $record.testCertificateSha256 = $Certificate
+    }
+    $manifest.artifacts += $record
     Save-Manifest
+}
+
+function Confirm-PublicUi {
+    if (-not $PublicRelease) { return }
+    $ui = Join-Path $workDirectory 'dist'
+    $digest = (Invoke-Checked python @($releaseSigner, 'fingerprint', '--dist', $ui)).Trim()
+    if ($digest -notmatch '^[a-f0-9]{64}$') { throw 'Invalid UI fingerprint' }
+    if ($manifest.uiSourceSha256 -and $manifest.uiSourceSha256 -ne $digest) {
+        throw 'UI build assets changed between native targets'
+    }
+    $manifest.uiSourceSha256 = $digest
 }
 
 Push-Location $workDirectory
@@ -132,6 +171,7 @@ try {
         if ($installedExe.VersionInfo.ProductVersion -notlike "$version*") { throw 'Unexpected Windows executable version' }
         $target = Join-Path $resultDirectory "Professor-Chat_${version}_windows-x64-setup.exe"
         Copy-Item -LiteralPath $installer.FullName -Destination $target
+        Confirm-PublicUi
         Add-Artifact $target 'windows-x64'
     }
     if ($Platform -ne 'Windows') {
@@ -168,22 +208,41 @@ try {
             $apk = Get-ChildItem -LiteralPath $apkDirectory -Filter '*.apk' -File
             if (@($apk).Count -ne 1) { throw "Expected one APK for $($target.abi)" }
             $aligned = Join-Path $workDirectory "aligned-$($target.abi).apk"
-            $signed = Join-Path $resultDirectory "Professor-Chat_${version}_android-$($target.abi)-test-signed.apk"
+            $suffix = if ($PublicRelease) { '.apk' } else { '-test-signed.apk' }
+            $signed = Join-Path $resultDirectory "Professor-Chat_${version}_android-$($target.abi)$suffix"
             Invoke-Checked $aligner @('-P', '16', '-f', '4', $apk.FullName, $aligned)
-            Invoke-Checked $signer @('sign', '--ks', $AndroidTestKeystore, '--ks-key-alias', 'androiddebugkey',
-                '--ks-pass', 'pass:android', '--key-pass', 'pass:android', '--v4-signing-enabled', 'false',
-                '--out', $signed, $aligned)
-            $verify = Invoke-Checked $signer @('verify', '--print-certs', $signed)
-            $certificate = [regex]::Match(($verify -join "`n"), 'certificate SHA-256 digest:\s*([a-fA-F0-9]+)').Groups[1].Value
-            if ($certificate -ne $AndroidTestCertificateSha256) { throw "Signing certificate mismatch for $signed" }
+            if ($PublicRelease) {
+                Invoke-Checked python @($releaseSigner, 'sign-apk', '--apksigner', $signer,
+                    '--old-keystore', $AndroidTestKeystore, '--input', $aligned, '--output', $signed)
+                $certificate = (Get-Content -Raw -Encoding ascii -LiteralPath $androidPublicPin).Trim()
+            } else {
+                Invoke-Checked $signer @('sign', '--ks', $AndroidTestKeystore, '--ks-key-alias', 'androiddebugkey',
+                    '--ks-pass', 'pass:android', '--key-pass', 'pass:android', '--v4-signing-enabled', 'false',
+                    '--out', $signed, $aligned)
+                $verify = Invoke-Checked $signer @('verify', '--print-certs', $signed)
+                $certificate = [regex]::Match(($verify -join "`n"), 'certificate SHA-256 digest:\s*([a-fA-F0-9]+)').Groups[1].Value
+                if ($certificate -ne $AndroidTestCertificateSha256) { throw "Signing certificate mismatch for $signed" }
+            }
             Invoke-Checked $aligner @('-c', '-P', '16', '4', $signed)
             $badging = (Invoke-Checked $aapt @('dump', 'badging', $signed)) -join "`n"
             if ($badging -notmatch "versionName='$([regex]::Escape($version))'" -or
                 $badging -notmatch "(?m)^native-code:\s+'$([regex]::Escape($target.abi))'\s*$") {
                 throw "Unexpected version or native ABI in $signed"
             }
-            Add-Artifact $signed "android-$($target.abi)" $certificate
+            Confirm-PublicUi
+            Add-Artifact $signed "android-$($target.abi)" $certificate $aligned
         }
+    }
+    if ($PublicRelease) {
+        Invoke-Checked python @($releaseSigner, 'sign-feed', '--dist', (Join-Path $workDirectory 'dist'),
+            '--build-manifest', $manifestPath, '--notes-file', $ReleaseNotesFile,
+            '--min-host-version', $MinimumUpdateHostVersion, '--native-api', [string]$NativeUpdateApi)
+        $manifest.tag = "v$version"
+        $manifest.hotUpdate = @(foreach ($fileName in @('professor-chat-ui.zip', 'professor-chat-update.json')) {
+            $filePath = Join-Path $resultDirectory $fileName
+            [ordered]@{ file = $fileName; bytes = (Get-Item -LiteralPath $filePath).Length
+                sha256 = (Get-FileHash -LiteralPath $filePath).Hash.ToLowerInvariant() }
+        })
     }
     $manifest.state = 'built'
     Save-Manifest

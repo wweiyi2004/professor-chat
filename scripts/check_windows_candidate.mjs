@@ -6,9 +6,11 @@ import { createServer, request } from 'node:http'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { checkWindowsConnectionCandidate } from './check_windows_connection_candidate.mjs'
 import { startMockSuite } from './fixtures/mock_suite.mjs'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
+const connectionOnly = process.argv[4] === '--connections'
 const installer = process.argv[2] ? path.resolve(process.argv[2]) : null
 if (!installer || !fs.statSync(installer).isFile()) {
   throw Error('Pass the exact candidate NSIS file as the first argument')
@@ -600,7 +602,16 @@ const reportDiagnostics = (data) => ({
 })
 
 const cleanupCredentials = async () => {
-  if (!active && (ownsChatCredential || imageCredential || ownsMcpCredential)) {await launch()}
+  if (!active && (connectionOnly || ownsChatCredential || imageCredential || ownsMcpCredential)) {await launch()}
+  if (connectionOnly && active) {
+    const entries = await evalUi("JSON.parse(localStorage.getItem('chat-demo:model-services-v1') || '[]')")
+    for (const profile of entries) {
+      if (!profile.id.startsWith('model-') || ![mock.baseUrl, mock.baseUrl + '/v1'].includes(profile.baseUrl)) { continue }
+      const slot = 'chat-profile-v1-' + createHash('sha256').update(profile.baseUrl).update(Buffer.from([0])).update(profile.id).digest('hex')
+      await rawInvoke('windows_credential_delete', { serviceId: slot })
+      assert.equal(await rawInvoke('model_credential_status', { baseUrl:profile.baseUrl, serviceId:profile.id }), false)
+    }
+  }
   if (imageCredential) {
     await rawInvoke('windows_credential_delete', { serviceId: imageCredential })
   }
@@ -869,16 +880,28 @@ const checkImages = async () => {
 }
 
 const checkProjectSourceAndChart = async () => {
-  const pdf = [
-    '%PDF-1.4',
-    '1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj',
-    '2 0 obj\n<< /Type /Pages /Count 2 /Kids [3 0 R 5 0 R] >>\nendobj',
-    '3 0 obj\n<< /Type /Page /Parent 2 0 R /Contents 4 0 R >>\nendobj',
-    '4 0 obj\n<< >>\nstream\nBT /F1 12 Tf (First page sentinel WQA) Tj ET\nendstream\nendobj',
-    '5 0 obj\n<< /Type /Page /Parent 2 0 R /Contents 6 0 R >>\nendobj',
-    '6 0 obj\n<< >>\nstream\nBT /F1 12 Tf (Page two evidence WQA 47 percent) Tj ET\nendstream\nendobj',
-    'trailer\n<< /Root 1 0 R /Size 7 >>\n%%EOF',
-  ].join('\n')
+  // Valid cross-reference table with page 2 stored before page 1. Readers must follow /Kids.
+  let pdf = '%PDF-1.4\n'
+  const offsets = [0]
+  const obj = (id, content) => {
+    offsets[id] = Buffer.byteLength(pdf)
+    pdf += id + ' 0 obj\n' + content + '\nendobj\n'
+  }
+  const stream = (text) => {
+    const commands = 'BT /F1 12 Tf 72 720 Td (' + text + ') Tj ET\n'
+    return '<< /Length ' + Buffer.byteLength(commands) + ' >>\nstream\n' + commands + 'endstream'
+  }
+  obj(1, '<< /Type /Catalog /Pages 2 0 R >>')
+  obj(2, '<< /Type /Pages /Count 2 /Kids [5 0 R 3 0 R] /Resources << /Font << /F1 7 0 R >> >> /MediaBox [0 0 612 792] >>')
+  obj(3, '<< /Type /Page /Parent 2 0 R /Contents 4 0 R >>')
+  obj(4, stream('Page two evidence WQA 47 percent'))
+  obj(5, '<< /Type /Page /Parent 2 0 R /Contents 6 0 R >>')
+  obj(6, stream('First page sentinel WQA'))
+  obj(7, '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>')
+  const xref = Buffer.byteLength(pdf)
+  pdf += 'xref\n0 8\n0000000000 65535 f \n'
+  for (const offset of offsets.slice(1)) { pdf += String(offset).padStart(10, '0') + ' 00000 n \n' }
+  pdf += 'trailer\n<< /Size 8 /Root 1 0 R >>\nstartxref\n' + xref + '\n%%EOF\n'
   await click('New project|新建项目')
   await evalUi(`(() => {
     const input = document.querySelector('aside input');
@@ -1139,7 +1162,13 @@ try {
     assert.equal(metadata.counts.sessions, 0)
     return { ...metrics, metadata: reportDiagnostics(metadata) }
   })
-  if (active) {
+  if (active && connectionOnly) {
+    testRunAttempted = true
+    await caseOf('apiSetupNativeColdRestartAndScopedRemoval', () => checkWindowsConnectionCandidate({
+      mock, evalUi, click, until, waitText, dialogs, closeDialog, rawInvoke, exitApp, launch, freshChat, send,
+      terminalReply, sleep, openSettings, capture,
+    }))
+  } else if (active) {
     testRunAttempted = true
     await caseOf('legacySchemaMigrationAndWindowsCredential', seedLegacySchema)
     await caseOf('nativeModelVerificationAndMockBalance', checkModelBalance)

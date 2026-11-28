@@ -35,14 +35,18 @@ export function toMdAst(
   input: string,
   { sources, disableLink }: { sources: Source[] | undefined; disableLink: boolean }
 ): Root {
-  const ast = fromMarkdown(input, {
-    extensions: [
-      // codeIndented 语法导致有前导空格的列表无法正常渲染
-      { ...gfm(), disable: { null: ['codeIndented'] } },
-      math({ singleDollarTextMath: true }),
-    ],
-    mdastExtensions: [gfmFromMarkdown(), mathFromMarkdown()],
-  })
+  const gfmSyntax = { ...gfm(), disable: { null: ['codeIndented'] } }
+  let ast: Root
+  try {
+    ast = fromMarkdown(input, {
+      extensions: [gfmSyntax, math({ singleDollarTextMath: true })],
+      mdastExtensions: [gfmFromMarkdown(), mathFromMarkdown()],
+    })
+  } catch {
+    // A streaming fragment can end halfway through an LLM math delimiter.
+    // Keep the rest of the response readable until a complete formula arrives.
+    ast = fromMarkdown(input, { extensions: [gfmSyntax], mdastExtensions: [gfmFromMarkdown()] })
+  }
   if (sources) {
     const webSources = new Map(sources.filter((source) => !source.projectExcerpt).map((source) => [source.index, source]))
     const projectSources = new Map(sources.filter((source) => source.projectExcerpt).map((source) => [source.index, source]))

@@ -45,3 +45,72 @@
     --message-answer-actions-padding: 5px;
   }
 }
+
+.viewport {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
+.readingControls {
+  position: absolute;
+  inset: auto 12px 8px auto;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 5px;
+  max-width: calc(100% - 24px);
+  pointer-events: none;
+}
+
+.readingControls button,
+.turnCounter {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: var(--ink-secondary);
+  font: inherit;
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.readingControls button {
+  padding: 6px 12px;
+  min-height: 34px;
+  pointer-events: auto;
+  box-shadow: var(--shadow-sm);
+}
+.turnCounter {
+  padding: 3px 8px;
+  min-height: 30px;
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+.readingControls button:hover, .turnCounter:hover {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+.generatingDot {
+  height: 6px;
+  width: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+@media (max-width: 600px) {
+  .readingControls button { min-height: 44px; }
+  .turnCounter {
+    min-height: 44px;
+    min-width: 44px;
+    border: 0;
+    background: transparent;
+    padding: 0 4px;
+    justify-content: center;
+  }
+  .counterIcon { display: none; }
+}

@@ -1,11 +1,13 @@
+import { bindUpdateMonitor } from '../services/updates.js'
 import { useEffect, useState } from 'react'
 import { useTranslate } from '../i18n/index.js'
-import { initializeModelCredentials, useSettings } from '../services/settings.js'
+import { useSettings } from '../services/settings.js'
 import { useIsMobile, useMobileViewport, usePreventPageScroll } from './viewport.js'
 import { useBackLayers } from './useBackLayers.js'
 import {
   bindChatPersistence,
   initChat,
+  getComposerOptions,
   newChat,
   prepareChatShutdown,
   reopenChatAfterShutdownError,
@@ -13,7 +15,8 @@ import {
   selectSession,
   useChatStore,
 } from '../services/chat/store.js'
-import { addDraftFiles, appendDraftText, getDraftKey } from '../services/chat/drafts.js'
+import { addDraftFiles, appendDraftText, getDraft, getDraftKey, queueDraftFiles } from '../services/chat/drafts.js'
+import { prepareAttachmentSelection } from '../services/chat/inlineAttachments.js'
 import { useProjectWorkspace } from '../services/project/workspace.js'
 import {
   buildShareDraft,
@@ -35,9 +38,7 @@ import { WorkbenchModal } from '../components/tools/Workbench.js'
 import { TopBar } from '../components/session/TopBar.js'
 import { ProjectPage } from '../components/project/ProjectPage.js'
 import { LibraryPage } from '../components/project/LibraryPage.js'
-import {
-  ensureApiKey,
-} from '../components/settings/settingsDialogState.js'
+import { openConnectionSetupIfNeeded } from '../components/settings/settingsDialogState.js'
 import { SettingsDialog } from '../components/settings/SettingsDialog.js'
 import { ProjectWorkspaceModal } from '../components/project/ProjectWorkspaceModal.js'
 import { ImageStudioModal } from '../components/image/ImageStudioModal.js'
@@ -91,34 +92,44 @@ const applyAndroidShares = async (payloads: SharedPayload[]) => {
   if (isStreaming) {
     newChat()
   }
-  const files: File[] = []
-  for (const payload of payloads) {
-    const draft = buildShareDraft(payload)
-    if (draft.text) {
-      appendDraftText(draftKey, draft.text)
-    }
-    for (const item of draft.files) {
-      try {
-        const data = await readSharedFileBase64(item.localPath)
-        const bytes = decodeBase64Bytes(data.base64)
-        files.push(
-          new File([bytes as BlobPart], item.name || 'shared-file', {
-            type: item.mimeType || 'application/octet-stream',
-          })
-        )
-      } catch (error) {
-        showToast(error instanceof Error ? error.message : String(error))
-      } finally {
-        void deleteSharedFile(item.localPath).catch(() => {})
+  await queueDraftFiles(draftKey, async valid => {
+    const files: File[] = []
+    for (const payload of payloads) {
+      const draft = buildShareDraft(payload)
+      if (draft.text) {
+        appendDraftText(draftKey, draft.text)
+      }
+      for (const item of draft.files) {
+        try {
+          const data = await readSharedFileBase64(item.localPath)
+          const bytes = decodeBase64Bytes(data.base64)
+          files.push(
+            new File([bytes as BlobPart], item.name || 'shared-file', {
+              type: item.mimeType || 'application/octet-stream',
+            })
+          )
+        } catch (error) {
+          showToast(error instanceof Error ? error.message : String(error))
+        } finally {
+          void deleteSharedFile(item.localPath).catch(() => {})
+        }
       }
     }
-  }
-  if (files.length > 0) {
-    const error = addDraftFiles(draftKey, files, null)
-    if (error) {
-      showToast(error)
+    if (files.length > 0) {
+      const existing = getDraft(draftKey).attachments
+      const { service } = getComposerOptions(targetSessionId)
+      const selection = await prepareAttachmentSelection(
+        files, existing.length, service.capabilities, useSettings.getState().locale === 'zh-CN',
+        existing.reduce((total, attachment) => total + attachment.file.size, 0),
+      )
+      if (!valid()) { return }
+      if (selection.problems.length) { showToast(selection.problems.join(' · ')) }
+      const error = addDraftFiles(draftKey, selection.files, null)
+      if (error) {
+        showToast(error)
+      }
     }
-  }
+  })
 }
 
 export const App = () => {
@@ -128,6 +139,7 @@ export const App = () => {
   // 移动端侧边栏以独立抽屉管理开合状态；桌面端收起时保留 58px 窄工具轨
   const siderCollapsed = useSettings((state) => state.siderCollapsed) && !isMobile
   const ready = useChatStore((state) => state.ready)
+  useEffect(() => ready ? bindUpdateMonitor() : undefined, [ready])
   const initError = useChatStore((state) => state.initError)
   const saveError = useChatStore((state) => Object.values(state.sessionSaveErrors).some(Boolean))
   const importingHistory = useChatStore((state) => state.importingHistory)
@@ -231,8 +243,7 @@ export const App = () => {
 
   useEffect(() => {
     void initChat()
-    // 首次打开先在设置里输入 API Key
-    void initializeModelCredentials().then(ensureApiKey)
+    void openConnectionSetupIfNeeded()
   }, [])
 
   return (

@@ -1,3 +1,6 @@
+import { TurnInstruction } from './TurnInstruction.js'
+import { prepareAttachmentSelection } from '../../services/chat/inlineAttachments.js'
+import { getVisibleMessages } from '../../services/chat/branches.js'
 import clsx from 'clsx'
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useIsMobile } from '../../app/viewport.js'
@@ -9,8 +12,11 @@ import { ACCEPT, useUploads } from '../../services/attachments.js'
 import {
   addDraftFiles,
   EMPTY_DRAFT,
+  insertDraftPreset,
+  setDraftQuote,
   getDraft,
   getDraftKey,
+  queueDraftFiles,
   prepareDraftMessage,
   removeDraftAttachment,
   retryDraftAttachment,
@@ -75,6 +81,15 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
   ])
   const assetNames = assets.filter((asset) => selectedAssets.has(asset.id)).map((asset) => asset.name)
   const importingHistory = useChatStore((state) => state.importingHistory)
+  const historyFiles = useChatStore(state => {
+    const session = sessionId ? state.sessionCache[sessionId] : undefined
+    if (!session || (capabilities.attachments && (capabilities.deepSeek || capabilities.vision))) { return '' }
+    const names = getVisibleMessages(session).flatMap(m => m.role === 'user' ? m.files
+      .filter(f => !capabilities.attachments || f.isImage).map(f => f.name) : [])
+    return [...new Set(names)].join('、')
+  })
+  const readingFiles = useDrafts(state => state.reading.has(draftKey))
+  const storageFailed = useDrafts(state => state.storageFailed)
   const isMobile = useIsMobile()
   const fileInputRef = useRef<HTMLInputElement>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
@@ -89,13 +104,21 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
   }, [text])
 
   const acceptFiles = async (files: File[]) => {
-    if (files.length === 0 || !capabilities.attachments || useChatStore.getState().importingHistory ||
-        !await ensureModelCredential(baseUrl, serviceId)) {
-      return
-    }
-    const error = addDraftFiles(draftKey, files, capabilities.deepSeek ? baseUrl : null, undefined, modelProfileId(serviceId))
-    if (error) {
-      showToast(error)
+    if (!files.length || !capabilities.attachments || useChatStore.getState().importingHistory) { return }
+    try {
+      await queueDraftFiles(draftKey, async valid => {
+        if (!await ensureModelCredential(baseUrl, serviceId) || !valid()) { return }
+        const current = getDraft(draftKey).attachments
+        const result = await prepareAttachmentSelection(files, current.length, capabilities, zh,
+          current.reduce((bytes, a) => bytes + a.file.size, 0))
+        if (!valid()) { return }
+        if (result.problems.length) { showToast(result.problems.join(' · ')) }
+        if (!result.files.length) { return }
+        const error = addDraftFiles(draftKey, result.files, capabilities.deepSeek ? baseUrl : null, undefined, modelProfileId(serviceId))
+        if (error) { showToast(error) }
+      })
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : String(error))
     }
   }
 
@@ -144,40 +167,44 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
   )
 
   const recording = voice.status === 'recording'
-  const canUseAttachments = capabilities.attachments || attachments.length === 0
-  const canSend = !sending && !importingHistory && !streaming && voice.status === 'idle' && draftReady && canUseAttachments
+  const canUseAttachments = !attachments.length || (capabilities.attachments &&
+    (capabilities.deepSeek || capabilities.vision || attachments.every(a => !a.isImage)))
+  const canSend = !sending && !readingFiles && !importingHistory && !streaming && voice.status === 'idle' && draftReady && canUseAttachments
 
   const send = async () => {
     const currentDraft = getDraft(draftKey)
     if (
       sending ||
-      useChatStore.getState().importingHistory ||
+      useChatStore.getState().importingHistory || useDrafts.getState().reading.has(draftKey) ||
       voice.status !== 'idle' ||
-      (!capabilities.attachments && currentDraft.attachments.length > 0) ||
+      !canUseAttachments ||
       !prepareDraftMessage(currentDraft, useUploads.getState().tasks) ||
       !await ensureModelCredential(baseUrl, serviceId)
     ) {
       return
     }
-    const currentOptions = getComposerOptions(sessionId)
-    if (currentOptions.service.id !== serviceId || currentOptions.service.baseUrl !== baseUrl) { return }
-    if ((currentOptions.auxiliaryThinking || currentOptions.auxiliarySearch) &&
-      !await ensureModelCredential(DEFAULT_API_BASE_URL)) { return }
-    const command = pendingCommand.current?.draft === currentDraft
-      ? pendingCommand.current
-      : { id: createId(), draft: currentDraft }
-    pendingCommand.current = command
     setSending(true)
-    const accepted = await sendMessage(sessionId, command.id).finally(() => setSending(false))
-    if (!accepted) {
-      return
-    }
-    pendingCommand.current = null
-    stopReadAloud()
-    if (isMobile) {
-      textareaRef.current?.blur()
-    } else {
-      textareaRef.current?.focus()
+    try {
+      if (currentDraft.attachments.length) {
+        const checked = await prepareAttachmentSelection(currentDraft.attachments.map(a => a.file), 0, capabilities, zh)
+        if (checked.problems.length) { showToast(checked.problems.join(' · ')); return }
+      }
+      const currentOptions = getComposerOptions(sessionId)
+      if (currentDraft !== getDraft(draftKey) || currentOptions.service.id !== serviceId || currentOptions.service.baseUrl !== baseUrl) { return }
+      if ((currentOptions.auxiliaryThinking || currentOptions.auxiliarySearch) &&
+          !await ensureModelCredential(DEFAULT_API_BASE_URL)) { return }
+      const command = pendingCommand.current?.draft === currentDraft
+        ? pendingCommand.current
+        : { id: createId(), draft: currentDraft }
+      pendingCommand.current = command
+      if (!await sendMessage(sessionId, command.id)) { return }
+      pendingCommand.current = null
+      stopReadAloud()
+      if (isMobile) { textareaRef.current?.blur() } else { textareaRef.current?.focus() }
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : String(error))
+    } finally {
+      setSending(false)
     }
   }
 
@@ -203,14 +230,22 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
               )}
             </div>
           ) : null}
+          {readingFiles && <div className={styles.composerNotice} role="status">{zh ? '正在读取附件…' : 'Reading attachments…'}</div>}
+          {storageFailed && <div role="alert">{zh ? '草稿保存失败，请检查设备存储。' : 'Could not save the draft. Check available storage.'}</div>}
+          {historyFiles && <div className={styles.composerNotice} role="status">{zh ? '本轮模型无法读取历史附件内容' : 'This model cannot read these earlier attachments'} · {historyFiles}</div>}
+          {draft.quote && <div className={styles.quoteDraft}>
+            <span title={draft.quote.text}>{zh ? '引用第 ' + draft.quote.turn + ' 轮' : 'Quoted turn ' + draft.quote.turn} · {draft.quote.text}</span>
+            <button type="button" aria-label={zh ? '移除引用' : 'Remove quote'} onClick={() => setDraftQuote(draftKey, undefined)}>×</button>
+          </div>}
           {!canUseAttachments ? (
-            <div role="status">{zh ? '当前模型不支持附件。请选择支持附件的模型或移除附件。' :
+            <div role="status">{zh ? '当前模型无法读取这些附件。请选择支持该文件类型的模型或移除附件。' :
               'Switch to a model that supports attachments or remove them.'}</div>
           ) : null}
           {attachments.length > 0 ? (
             <div className={styles.attachments}>
               <DraftAttachments
                 items={attachments}
+                capabilities={capabilities}
                 onRetry={retryFile}
                 onRemove={removeFile}
               />
@@ -275,7 +310,7 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
 
               <PromptPresets
                 disabled={importingHistory}
-                onInsert={(preset) => setText(text ? `${text}\n${preset}` : preset)}
+                onInsert={(preset, name) => insertDraftPreset(draftKey, preset, name)}
               />
 
               {canGenerateImage ? (
@@ -375,7 +410,10 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
             </div>
           </div>
         </div>
-        <div className={styles.footnote}>{t('contentCaveat')}</div>
+        <div className={styles.composerMeta}>
+          <TurnInstruction sessionId={sessionId} draftKey={draftKey} zh={zh} />
+          <span className={styles.footnote}>{t('contentCaveat')}</span>
+        </div>
       </div>
     </footer>
   )

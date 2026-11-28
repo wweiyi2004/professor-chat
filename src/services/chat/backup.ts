@@ -70,7 +70,7 @@ const workspaceFileName = (date: Date) => `professor_chat_workspace-${formatDate
 
 const messageTextOf = (message: Message): string => {
   if (message.role === 'user') {
-    return message.content.trim() || '(attachment)'
+    return message.content.trim() || (message.quote ? '' : '(attachment)')
   }
   const text = message.blocks
     .filter((block): block is Extract<(typeof message.blocks)[number], { type: 'text' }> => block.type === 'text')
@@ -101,6 +101,7 @@ const toWorkspaceSession = (session: Session): WorkspaceSession | null => {
         parentId,
         role: message.role,
         text: messageTextOf(message),
+        ...(message.role === 'user' && message.quote ? { quote: message.quote } : {}),
         ...(selectedChildId ? { selectedChildId } : {}),
         ...(message.role === 'assistant' && message.model ? { model: message.model } : {}),
         ...(message.role === 'assistant' && message.systemInstruction?.trim()
@@ -371,6 +372,7 @@ const sessionFromWorkspaceEntry = (ws: WorkspaceSession): Session => {
             ...(msg.selectedChildId ? { selectedChildId: msg.selectedChildId } : {}),
             role: 'user' as const,
             content: msg.text,
+            ...(msg.quote ? { quote: msg.quote } : {}),
             files: [],
             createdAt: now,
           }

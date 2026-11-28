@@ -1,6 +1,6 @@
 {
   "name": "professor-chat",
-  "version": "0.1.11",
+  "version": "0.1.13",
   "description": "Professor Chat for Windows and Android",
   "license": "MIT",
   "private": true,
@@ -35,9 +35,11 @@
     "mermaid": "11.10.1",
     "micromark-extension-gfm": "3.0.0",
     "micromark-extension-llm-math": "3.1.0",
+    "pdfjs-dist": "5.4.624",
     "prismjs": "1.30.0",
     "react": "18.3.1",
     "react-dom": "18.3.1",
+    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz",
     "zustand": "4.4.7"
   },
   "devDependencies": {

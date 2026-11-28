@@ -69,9 +69,9 @@ export const SourceInspector = () => {
     (activeView === 'project' && asset.projectId === (projectPageId ?? activeProjectId)) ||
     inChatScope
   ) ? asset : undefined
-  const canQuote = readableAsset && inChatScope &&
-    (!citedChunk || readableAsset.chunks.some((chunk) => chunk.id === citedChunk.chunkId))
-  const pdfChunks = locator?.kind === 'pdf' ? readableAsset?.chunks.filter((chunk) =>
+  const historical = Boolean(citedChunk && readableAsset && !readableAsset.chunks.some((chunk) => chunk.id === citedChunk.chunkId))
+  const canQuote = readableAsset && inChatScope && !historical
+  const pdfChunks = !historical && locator?.kind === 'pdf' ? readableAsset?.chunks.filter((chunk) =>
     chunk.locator.kind === 'pdf' && chunk.locator.page === locator.page
   ) : undefined
   const showPage = Boolean(preview && readingPage === preview && pdfChunks?.length)
@@ -162,7 +162,7 @@ export const SourceInspector = () => {
                 ? '本地解析原文摘录'
                 : 'Local parsed excerpt'}
           </div>
-          {readableAsset && readableAsset.chunks.length > 1 ? (
+          {readableAsset && (readableAsset.chunks.length > 1 || (historical && readableAsset.chunks.length > 0)) ? (
             <label className={styles.locatorSelect}>
               {zh ? '原件位置' : 'Location in original'}
               <select
@@ -180,6 +180,7 @@ export const SourceInspector = () => {
               </select>
             </label>
           ) : null}
+          {historical && <p>{zh ? '这是回答生成时保存的摘录。请选择上方重新解析的位置查看当前原文。' : 'This excerpt was saved with the answer. Select a reindexed location to read the current source.'}</p>}
           <div className={styles.excerptPaper}>{excerpt}</div>
 
           <div className={styles.excerptNote}>

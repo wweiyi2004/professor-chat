@@ -255,6 +255,8 @@
 }
 
 @media (max-width: 430px) {
+  .topRight { gap: 4px; }
+  .modelName { max-width: clamp(44px, calc(100vw - 274px), 96px); }
   .windowsTopbar .modelName,
   .windowsTopbar .pillBadge {
     display: none;

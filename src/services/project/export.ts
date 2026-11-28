@@ -1,3 +1,4 @@
+import { questionText } from '../chat/types.js'
 import type { Nodes } from 'mdast'
 import { fromMarkdown } from 'mdast-util-from-markdown'
 import { getVisibleMessages } from '../chat/branches.js'
@@ -138,8 +139,9 @@ export const exportBranchToMarkdown = (
     if (msg.role === 'user') {
       lines.push('## User')
       lines.push('')
-      if (msg.content.trim()) {
-        lines.push(msg.content.trim())
+      const question = questionText(msg).trim()
+      if (question) {
+        lines.push(question)
       }
       if (msg.files.length > 0) {
         lines.push('')

@@ -1,8 +1,8 @@
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { defineConfig } from '@rspack/cli'
-import { rspack, type Configuration } from '@rspack/core'
+import { rspack, type Compiler, type Configuration } from '@rspack/core'
 
 const dev = process.env.NODE_ENV !== 'production'
 const targets = ['chrome >= 105', 'edge >= 105', 'safari >= 16', 'firefox >= 110']
@@ -14,6 +14,80 @@ const { version } = JSON.parse(
 const cssLoader = {
   loader: 'builtin:lightningcss-loader',
   options: { targets },
+}
+
+function emitThirdPartyLicenses(compiler: Compiler) {
+  const plugin = 'ThirdPartyLicenses'
+  compiler.hooks.thisCompilation.tap(plugin, (compilation) => {
+    const packages = new Set([
+      path.resolve(root, 'node_modules/pdfjs-dist'),
+      path.resolve(root, 'node_modules/xlsx'),
+    ])
+    compilation.hooks.finishModules.tap(plugin, (modules) => {
+      for (const module of modules) {
+        const resource = module.nameForCondition()
+        if (!resource) {
+          continue
+        }
+        const segments = resource.split(/[\\/]/)
+        const dependency = segments.lastIndexOf('node_modules') + 1
+        if (dependency === 0 || !segments[dependency]) {
+          continue
+        }
+        const packageEnd = dependency + (segments[dependency].startsWith('@') ? 2 : 1)
+        packages.add(segments.slice(0, packageEnd).join(path.sep))
+      }
+    })
+    compilation.hooks.processAssets.tap(
+      { name: plugin, stage: rspack.Compilation.PROCESS_ASSETS_STAGE_ADDITIONAL },
+      () => {
+        const licenses = new Set<string>()
+        const missing: string[] = []
+        const manifests = [...packages].map((directory) => {
+          const metadata = JSON.parse(
+            readFileSync(path.join(directory, 'package.json'), 'utf8')
+          ) as { name: string; version: string; license?: string; repository?: unknown }
+          return { directory, ...metadata }
+        })
+        const micromark = manifests.find(({ name }) => name === 'micromark')
+        for (const { directory, name, version, license, repository } of manifests) {
+          const notices = readdirSync(directory, { withFileTypes: true })
+            .filter((entry) => entry.isFile() && /^(licen[cs]e|notice|copying)([._-].*)?$/i.test(entry.name))
+            .map((entry) => path.join(directory, entry.name))
+            .sort()
+          // Some micromark monorepo packages omit the shared MIT license from their tarballs.
+          if (
+            !notices.length &&
+            micromark &&
+            license === 'MIT' &&
+            repository === `https://github.com/micromark/micromark/tree/main/packages/${name}`
+          ) {
+            notices.push(path.join(micromark.directory, 'license'))
+          }
+          if (!notices.length) {
+            missing.push(`${name}@${version}`)
+          }
+          for (const notice of notices) {
+            licenses.add(`${name}@${version}\n\n${readFileSync(notice, 'utf8').trim()}`)
+          }
+        }
+        if (missing.length) {
+          throw new Error(`Missing third-party licenses for ${missing.sort().join(', ')}`)
+        }
+        for (const [name, notice] of [
+          ['IBM Plex Mono', 'IBM-Plex-OFL.txt'],
+          ['KaTeX fonts', 'KaTeX-OFL.txt'],
+          ['Source Han Serif', 'Source-Han-Serif-OFL.txt'],
+        ]) {
+          licenses.add(`${name}\n\n${readFileSync(path.resolve(root, 'src/assets/fonts', notice), 'utf8').trim()}`)
+        }
+        compilation.emitAsset(
+          'THIRD-PARTY-LICENSES.txt',
+          new rspack.sources.RawSource(`${[...licenses].sort().join('\n\n---\n\n')}\n`)
+        )
+      }
+    )
+  })
 }
 
 type ConfigOptions = {
@@ -81,8 +155,16 @@ export const createConfig = ({
       meta: { 'application-version': version },
     }),
     new rspack.DefinePlugin({ __API_ORIGIN__: JSON.stringify(apiOrigin) }),
+    ...(!dev ? [{ apply: emitThirdPartyLicenses }] : []),
     new rspack.CopyRspackPlugin({
-      patterns: [{ from: path.resolve(root, 'LICENSE'), to: 'LICENSE', toType: 'file' }],
+      patterns: [
+        { from: path.resolve(root, 'LICENSE'), to: 'LICENSE', toType: 'file' },
+        { from: path.resolve(root, 'node_modules/pdfjs-dist/legacy/build/pdf.worker.min.mjs'), to: 'static/pdf/pdf.worker.min.js' },
+        { from: path.resolve(root, 'node_modules/pdfjs-dist/cmaps'), to: 'static/pdf/cmaps' },
+        { from: path.resolve(root, 'node_modules/pdfjs-dist/standard_fonts'), to: 'static/pdf/standard_fonts' },
+        { from: path.resolve(root, 'node_modules/pdfjs-dist/LICENSE'), to: 'static/pdf/LICENSE' },
+        { from: path.resolve(root, 'node_modules/xlsx/LICENSE'), to: 'static/sheetjs/LICENSE' },
+      ],
     }),
   ],
   performance: { hints: false },

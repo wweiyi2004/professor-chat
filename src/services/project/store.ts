@@ -1,5 +1,5 @@
 import type { FilePurpose } from '../api/types.js'
-import { parseAssetBytes } from './parsers.js'
+import { detectAssetKind, PARSER_VERSION, parseAssetBytes } from './parsers.js'
 import type {
   AssetDerivation,
   MemoryEntry,
@@ -9,6 +9,17 @@ import type {
   ProjectRecord,
   ProjectSessionMeta,
 } from './types.js'
+
+type AssetImport = {
+  projectId: string | null
+  sessionId?: string
+  name: string
+  mimeType: string
+  bytes: Uint8Array
+  sourceAssetId?: string | null
+  derivation?: AssetDerivation | null
+  now?: number
+}
 
 export type AssetBinaryStorage = {
   write: (relPath: string, bytes: Uint8Array) => Promise<void>
@@ -200,16 +211,15 @@ export class ProjectWorkspaceStore {
     return this.sessionMeta
   }
 
-  async importAsset(input: {
-    projectId: string | null
-    sessionId?: string
-    name: string
-    mimeType: string
-    bytes: Uint8Array
-    sourceAssetId?: string | null
-    derivation?: AssetDerivation | null
-    now?: number
-  }): Promise<ProjectAsset> {
+  private pendingImport: Promise<void> = Promise.resolve()
+
+  importAsset(input: AssetImport): Promise<ProjectAsset> {
+    const result = this.pendingImport.then(() => this.importOriginal(input))
+    this.pendingImport = result.then(() => {}, () => {})
+    return result
+  }
+
+  private async importOriginal(input: AssetImport): Promise<ProjectAsset> {
     const now = input.now ?? Date.now()
     if (input.projectId !== null && !this.projects.has(input.projectId)) {
       throw new ProjectAccessError(`Unknown project: ${input.projectId}`)
@@ -251,8 +261,13 @@ export class ProjectWorkspaceStore {
         : `projects/${sanitizeRelSegment(input.projectId, 'proj')}`
     const storageRelPath = `${scopeDir}/assets/${sanitizeRelSegment(assetId, 'asset')}_${safeName}`
 
+    const parsed = await parseAssetBytes(assetId, safeName, input.mimeType, input.bytes)
     await this.storage.write(storageRelPath, input.bytes)
-    const parsed = parseAssetBytes(assetId, safeName, input.mimeType, input.bytes)
+    if ((input.projectId !== null && !this.projects.has(input.projectId)) ||
+        (input.sourceAssetId && !this.assets.has(input.sourceAssetId))) {
+      await this.storage.remove(storageRelPath)
+      throw new ProjectAccessError('The destination project or original file was removed')
+    }
 
     const asset: ProjectAsset = {
       id: assetId,
@@ -266,6 +281,7 @@ export class ProjectWorkspaceStore {
       storageRelPath,
       sourceAssetId: input.sourceAssetId ?? null,
       derivation: input.derivation ?? null,
+      parserVersion: PARSER_VERSION,
       parseStatus: parsed.parseStatus,
       parseNotice: parsed.parseNotice,
       chunks: parsed.chunks,
@@ -277,6 +293,49 @@ export class ProjectWorkspaceStore {
     }
     this.assets.set(assetId, asset)
     return structuredClone(asset)
+  }
+
+  /** Keep saved answers and their source snapshots intact while correcting the live resource index. */
+  async refreshFileIndexes(): Promise<boolean> {
+    let changed = false
+    for (const asset of this.assets.values()) {
+      if ((asset.parserVersion ?? 0) >= PARSER_VERSION) {continue}
+      const affected = asset.kind === 'pdf' || asset.ext === 'xls' ||
+        (asset.kind === 'docx' && asset.parseStatus !== 'ready') ||
+        (asset.kind === 'binary' && detectAssetKind(asset.name, asset.mimeType) !== 'binary') ||
+        ((asset.kind === 'text' || asset.kind === 'markdown') &&
+          (asset.parseStatus !== 'ready' || asset.chunks.some(chunk => (chunk.text.includes('\0') || chunk.text.includes('\uFFFD')))))
+      if (affected) {
+        try {
+          const bytes = await this.storage.read(asset.storageRelPath)
+          if (!bytes) {throw Error('Original missing')}
+          const parsed = await parseAssetBytes(asset.id, asset.name, asset.mimeType, bytes)
+          // Old positional IDs must never silently point at a different page or passage.
+          const old = new Map(asset.chunks.map(chunk => [chunk.id, chunk]))
+          for (const chunk of parsed.chunks) {
+            const previous = old.get(chunk.id)
+            if (!previous || previous.text !== chunk.text || JSON.stringify(previous.locator) !== JSON.stringify(chunk.locator)) {
+              chunk.id = `${asset.id}#v${PARSER_VERSION}-chunk-${chunk.chunkIndex}`
+            }
+          }
+          asset.kind = parsed.kind
+          asset.parseStatus = parsed.parseStatus
+          asset.parseNotice = parsed.parseNotice
+          asset.chunks = parsed.chunks
+          asset.outline = parsed.outline
+        } catch {
+          asset.parseStatus = 'error'
+          asset.parseNotice = '原件暂不可用，无法重新校验资料索引。 / The original is unavailable for reindexing.'
+          asset.chunks = []
+          asset.outline = []
+          changed = true
+          continue
+        }
+      }
+      asset.parserVersion = PARSER_VERSION
+      changed = true
+    }
+    return changed
   }
 
   getAsset(assetId: string, requestingProjectId?: string | null): ProjectAsset | null {

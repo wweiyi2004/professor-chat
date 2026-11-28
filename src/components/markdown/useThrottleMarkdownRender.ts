@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 
 /** 两次更新的最长间隔 */
-const MAX_WAIT = 2000
+const MAX_WAIT = 180
 /** 上次渲染耗时的倍数，过了这段时间才允许下次更新 */
 const TIME_CONSUMING_RATE = 2
 
@@ -20,7 +20,7 @@ export const useThrottleMarkdownRender = (content: string, enable: boolean) => {
   useEffect(() => {
     const now = performance.now()
     updatableAtRef.current =
-      now + Math.min(MAX_WAIT, (now - startRef.current) * TIME_CONSUMING_RATE)
+      now + Math.min(MAX_WAIT, Math.max(24, (now - startRef.current) * TIME_CONSUMING_RATE))
   }, [output])
 
   useEffect(() => {

@@ -1,8 +1,11 @@
 import { create } from 'zustand'
+import { selectSession, useChatStore } from '../../services/chat/store.js'
+import { selectActiveProject } from '../../services/project/workspace.js'
 import type { Source } from '../../services/chat/view.js'
 
 export type ProjectModalTab = 'projects' | 'assets' | 'memories' | 'search' | 'outline' | 'export'
 export type MainPageView = 'chat' | 'project' | 'library'
+export type MessageLocation = { headingIndex?: number; quoteText?: string; blockIndex?: number }
 
 type WorkspaceModalsState = {
   activeView: MainPageView
@@ -12,7 +15,7 @@ type WorkspaceModalsState = {
   toolsModalOpen: boolean
   previewSource: { source: Source; title: string; content: string; assetId?: string } | null
   shareDraft: { title: string; text: string } | null
-  scrollTarget: { sessionId: string; messageId: string; nonce: number } | null
+  scrollTarget: (MessageLocation & { sessionId: string; messageId: string; nonce: number }) | null
 }
 
 export const useWorkspaceModals = create<WorkspaceModalsState>(() => ({
@@ -90,11 +93,27 @@ export const openMessageShare = (shareDraft: WorkspaceModalsState['shareDraft'])
 
 export const closeMessageShare = () => useWorkspaceModals.setState({ shareDraft: null })
 
-export const requestScrollToMessage = (sessionId: string, messageId: string) =>
+let scrollRequestSerial = 0
+export const requestScrollToMessage = (sessionId: string, messageId: string, location?: MessageLocation) => {
+  const state = useChatStore.getState()
+  if (state.activeId !== sessionId) {
+    const session = state.sessions.find((item) => item.id === sessionId)
+    if (!session || state.importingHistory) { return false }
+    selectActiveProject(session.projectId ?? null)
+    selectSession(sessionId)
+  }
   useWorkspaceModals.setState({
     activeView: 'chat',
-    scrollTarget: { sessionId, messageId, nonce: Date.now() },
+    scrollTarget: { sessionId, messageId, ...location, nonce: ++scrollRequestSerial },
   })
+  return true
+}
+
+export const clearScrollTarget = (nonce: number) => {
+  if (useWorkspaceModals.getState().scrollTarget?.nonce === nonce) {
+    useWorkspaceModals.setState({ scrollTarget: null })
+  }
+}
 
 export const closeAnyWorkspaceModal = (): boolean => {
   const s = useWorkspaceModals.getState()

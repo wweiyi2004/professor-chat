@@ -1,3 +1,6 @@
+import { AttachmentReadInfo } from '../files/AttachmentReadInfo.js'
+import { requestScrollToMessage } from '../modals/workspaceModalsState.js'
+import { useTurnOptions } from '../chatInput/useTurnOptions.js'
 import { useTranslate } from '../../i18n/index.js'
 import clsx from 'clsx'
 import { memo, useLayoutEffect, useRef, useState } from 'react'
@@ -25,6 +28,11 @@ import {
 import { MessageFile } from './MessageFile.js'
 import { CopyButton } from './CopyButton.js'
 import styles from './UserMessage.module.css'
+
+function HistoricalFileReading({ file, sessionId }: { file: UserMessageType['files'][number]; sessionId: string }) {
+  const { service } = useTurnOptions(sessionId)
+  return <AttachmentReadInfo file={file} capabilities={service.capabilities} />
+}
 
 export const UserMessage = memo(function UserMessage({
   sessionId,
@@ -55,7 +63,7 @@ export const UserMessage = memo(function UserMessage({
   const [draft, setDraft] = useState(message.content)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const isMobile = useIsMobile()
-  const canSend = !busy && (draft.trim() !== '' || message.files.length > 0)
+  const canSend = !busy && (draft.trim() !== '' || message.files.length > 0 || Boolean(message.quote))
 
   useLayoutEffect(() => {
     const textarea = textareaRef.current
@@ -103,6 +111,7 @@ export const UserMessage = memo(function UserMessage({
     }
   }
 
+  const quote = message.quote
   return (
     <div data-message-id={message.id} className={clsx(styles.container, isFirst && styles.isFirst)}>
       {message.files.length > 0 ? (
@@ -113,26 +122,24 @@ export const UserMessage = memo(function UserMessage({
               styles.filesWithDocuments
           )}
         >
-          {message.files.map((file) =>
-            canEditImage && ['image/png', 'image/jpeg', 'image/webp'].includes(file.mimeType ?? '') ? (
-              <div key={file.id}>
-                <MessageFile file={file} onRetry={retryUploadId ? () => retryUpload(sessionId, retryUploadId) : null} />
-                <Button variant="outlined" size="s" disabled={busy || importingImage}
-                  onClick={() => void editAttachment(file)}
-                >
-                  {zh ? '基于此图修改' : 'Edit this image'}
-                </Button>
-              </div>
-            ) : (
-              <MessageFile
-                key={file.id}
-                file={file}
-                onRetry={retryUploadId ? () => retryUpload(sessionId, retryUploadId) : null}
-              />
-            )
-          )}
+          {message.files.map(file => <div key={file.id}>
+            <MessageFile file={file} onRetry={retryUploadId ? () => retryUpload(sessionId, retryUploadId) : null} />
+            <HistoricalFileReading file={file} sessionId={sessionId} />
+            {canEditImage && ['image/png', 'image/jpeg', 'image/webp'].includes(file.mimeType ?? '') &&
+              <Button variant="outlined" size="s" disabled={busy || importingImage} onClick={() => void editAttachment(file)}>
+                {zh ? '基于此图修改' : 'Edit this image'}
+              </Button>}
+          </div>)}
         </div>
       ) : null}
+      {quote && <button type="button" className={styles.quoteLink}
+        title={quote.text} onClick={() => {
+          if (!requestScrollToMessage(quote.sessionId, quote.messageId, { quoteText: quote.text, blockIndex: quote.blockIndex })) {
+            showToast(zh ? '原会话已不可用，引文仍保留在这里。' : 'The original chat is unavailable. The excerpt is preserved here.')
+          }
+        }}>
+        {zh ? '引用第 ' + quote.turn + ' 轮' : 'Quoted turn ' + quote.turn} · {quote.text}
+      </button>}
       {editing ? (
         <div className={styles.editor}>
           <textarea

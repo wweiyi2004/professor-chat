@@ -38,14 +38,23 @@ type MessageBranch = {
   selectedChildId?: string
 }
 
+export type MessageQuote = { sessionId: string; messageId: string; turn: number; text: string; blockIndex?: number }
+
 export type UserMessage = MessageBranch & {
   id: string
   role: 'user'
   content: string
+  quote?: MessageQuote
   referencedAssetIds?: string[]
   referencedChunks?: { assetId: string; chunkId: string }[]
   files: FileAttachment[]
   createdAt: number
+}
+
+export const questionText = ({ content, quote }: Pick<UserMessage, 'content' | 'quote'>): string => {
+  if (!quote) { return content }
+  const excerpt = quote.text.split('\n').map(line => '> ' + line).join('\n')
+  return [excerpt, content].filter(Boolean).join('\n\n')
 }
 
 /** 思考块：thinking_delta 累积，签名随 signature_delta 到达；历史轮次的思考服务端会丢弃，不回传 */

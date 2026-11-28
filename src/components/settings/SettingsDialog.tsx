@@ -1,3 +1,5 @@
+import { UpdateSettings } from './UpdateSettings.js'
+import { useUpdates } from '../../services/updates.js'
 import { currentWorkspace, workspaceCatalog } from '../../services/workspaceCopies.js'
 import clsx from 'clsx'
 import { useId, useLayoutEffect, useRef, useState } from 'react'
@@ -70,6 +72,7 @@ const navItems: Array<{
   { value: 'tools', labelZh: '联网与语音', labelEn: 'Web & Voice', icon: 'globe' },
   { value: 'appearance', labelZh: '外观与字体', labelEn: 'Appearance', icon: 'palette' },
   { value: 'memory', labelZh: '上下文与记忆', labelEn: 'Memory', icon: 'brain' },
+  { value: 'updates', labelZh: '版本与更新', labelEn: 'Version & updates', icon: 'refresh' },
   { value: 'storage', labelZh: '存储与备份', labelEn: 'Storage & Backup', icon: 'database' },
 ]
 
@@ -77,6 +80,8 @@ const SettingsContent = () => {
   const t = useTranslate()
   const zh = useSettings((state) => state.locale === 'zh-CN')
   const section = useSettingsDialog((state) => state.section)
+  const updateBusy = useUpdates(state => state.phase === 'applying' || state.phase === 'rollingBack')
+  const updateAvailable = useUpdates(state => Boolean(state.rememberedVersion || (state.available && state.available.kind !== 'current')))
   const panelId = useId()
   const contentRef = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
@@ -100,7 +105,7 @@ const SettingsContent = () => {
         className={styles.dialog}
         mainClassName={styles.dialogMain}
         onClose={() => {
-          if (!historyDelete.busy) {
+          if (!historyDelete.busy && !updateBusy) {
             closeSettings()
           }
         }}
@@ -116,6 +121,7 @@ const SettingsContent = () => {
                 id={`${panelId}-${item.value}`}
                 aria-controls={panelId}
                 aria-selected={active}
+                disabled={updateBusy}
                 className={clsx(styles.navItem, active && styles.navItemActive)}
                 onClick={() => useSettingsDialog.setState({ section: item.value })}
               >
@@ -123,6 +129,7 @@ const SettingsContent = () => {
                   <V2Icon name={item.icon} size={15} />
                 </span>
                 <span>{zh ? item.labelZh : item.labelEn}</span>
+                {item.value === 'updates' && updateAvailable && <span className={styles.tabBadge}>{zh ? '新' : 'New'}</span>}
                 {item.value === 'memory' && memoryCount > 0 ? (
                   <span className={styles.tabBadge}>{memoryCount}</span>
                 ) : null}
@@ -148,13 +155,13 @@ const SettingsContent = () => {
                     : 'Connect a plan or custom endpoint from this device.'}
                 </p>
               </div>
+              <ModelConnections />
               <DefaultModelSettings />
               <div className={styles.settingsActions}>
                 <Button size="s" variant="outlined" onClick={() => { closeSettings(); openWorkbench('prompts') }}>
                   {zh ? '全局指令与技能' : 'Global instructions and skills'}
                 </Button>
               </div>
-              <ModelConnections />
               <div className={styles.sCard}><ModelProfiles /></div>
               <AccountUsage />
               <BuiltInModelSettings />
@@ -176,6 +183,8 @@ const SettingsContent = () => {
               </div>
               <AppearanceSettings />
             </>
+          ) : section === 'updates' ? (
+            <UpdateSettings zh={zh} />
           ) : section === 'memory' ? (
             <MemoryTab />
           ) : (

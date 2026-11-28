@@ -13,6 +13,7 @@ use std::{
     io::{Read, Seek, SeekFrom, Write},
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
+    time::Duration,
 };
 use tauri::{
     AppHandle, Manager, Runtime, State,
@@ -20,9 +21,11 @@ use tauri::{
     ipc::{Request, Response},
 };
 use tokio::sync::watch;
+use tokio::time::{Instant, MissedTickBehavior, interval_at};
 
 const MAX_JOURNAL: u64 = 64 * 1024 * 1024;
 const READ_BYTES: usize = 64 * 1024;
+const JOURNAL_FLUSH_INTERVAL: Duration = Duration::from_millis(60);
 
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -287,21 +290,51 @@ pub(crate) async fn generation_replay_open<R: Runtime>(
                 let mut response = response.ok_or("The model response has no body")?;
                 let mut stream = OpenOptions::new().create_new(true).write(true).open(path.join("stream")).map_err(string_error)?;
                 let mut length = 0;
+                let mut published = 0;
                 let mut events = EventBoundary::default();
-                while let Some(bytes) = response.chunk().await.map_err(|error| error.without_url().to_string())? {
+                let mut timer = interval_at(Instant::now() + JOURNAL_FLUSH_INTERVAL, JOURNAL_FLUSH_INTERVAL);
+                timer.set_missed_tick_behavior(MissedTickBehavior::Skip);
+                loop {
+                    // Sync and publish the first bytes immediately. Amortize subsequent
+                    // disk syncs and WebView IPC while preserving a durable replay cursor.
+                    let chunk = tokio::select! {
+                        biased;
+                        _ = timer.tick(), if length > published => {
+                            stream.sync_data().map_err(string_error)?;
+                            running.progress.send_replace(length);
+                            published = length;
+                            continue;
+                        }
+                        chunk = response.chunk() => chunk.map_err(|error| error.without_url().to_string())?,
+                    };
+                    let Some(bytes) = chunk else { break };
                     length += bytes.len() as u64;
                     if length > MAX_JOURNAL {
                         return Err("Generation stream exceeds storage limit".to_owned());
                     }
                     stream.write_all(&bytes).map_err(string_error)?;
-                    stream.sync_data().map_err(string_error)?;
-                    running.progress.send_replace(length);
-                    if let Some(terminal) = events.read(operation, &bytes) {
+                    let terminal = events.read(operation, &bytes);
+                    if published == 0 || length - published >= READ_BYTES as u64 || terminal.is_some() {
+                        stream.sync_data().map_err(string_error)?;
+                        running.progress.send_replace(length);
+                        published = length;
+                        timer.reset();
+                    }
+                    if let Some(terminal) = terminal {
                         return Ok(terminal);
                     }
                 }
                 Ok::<Terminal, String>(if head.status < 300 { Terminal::Interrupted } else { Terminal::Error })
             } => terminal.unwrap_or(Terminal::Error),
+        };
+        // A cancellation or truncated connection may precede the next timer tick.
+        // Make its remaining bytes available before readers observe termination.
+        let terminal = match OpenOptions::new().write(true).open(path.join("stream")) {
+            Ok(stream) => match stream.sync_data().and_then(|()| stream.metadata()) {
+                Ok(meta) => { running.progress.send_replace(meta.len()); terminal }
+                Err(_) => Terminal::Error,
+            },
+            Err(_) => terminal,
         };
         let _ = write_json(&path, "terminal.json", &terminal);
         running.finished.send_replace(true);

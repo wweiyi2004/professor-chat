@@ -10,7 +10,8 @@ const suffixes: Record<WireProtocol, string> = {
 const geminiEndpoint = /\/models\/([^/]+):(?:streamGenerateContent|generateContent)$/
 
 export function candidateRoutes(address: string, model: string, choice: ProtocolChoice): Route[] {
-  const input = new URL(address.trim())
+  const text = address.trim()
+  const input = new URL(/^[a-z][a-z\d+.-]*:\/\//i.test(text) ? text : 'https://' + text)
   if (geminiEndpoint.test(input.pathname) && input.search === '?alt=sse') { input.search = '' }
   let base = normalizeApiBaseUrl(input.href)
   const fullGemini = base.match(geminiEndpoint)
@@ -61,7 +62,10 @@ export async function discoverModels(address: string, key: string, choice: Proto
       if (response.status === 429) { throw new Error('HTTP 429') }
       if (!response.ok) {
         if (pages.size > 1) { throw new Error('模型目录分页读取失败 · HTTP ' + response.status) }
-        if (response.status === 401 || response.status === 403) { authError ??= response.status }
+        if (response.status === 401 || response.status === 403) {
+          if (choice !== 'auto') { throw new Error('HTTP ' + response.status) }
+          authError ??= response.status
+        }
         break
       }
       const data = await response.json().catch(() => null)

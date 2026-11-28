@@ -13,7 +13,7 @@ import type { AssistantMessage as AssistantMessageType } from '../../services/ch
 import { formatAssistantSourceReferences } from '../../services/project/export.js'
 import { modelConfigurationId, type ModelService } from '../../services/modelServices.js'
 import { listModelServices, useSettings } from '../../services/settings.js'
-import { ensureModelCredential, ensureTurnCredentials, openSettings } from '../settings/settingsDialogState.js'
+import { ensureModelCredential, ensureTurnCredentials, openConnectionFor } from '../settings/settingsDialogState.js'
 import { openMessageShare } from '../modals/workspaceModalsState.js'
 import { IconButton } from '../base/IconButton.js'
 import { Button } from '../base/Button.js'
@@ -34,7 +34,14 @@ import {
 } from './BranchSwitcher.js'
 import styles from './AssistantMessage.module.css'
 
-const TOP_UP_URL = 'https://platform.deepseek.com/top_up'
+const usageUrls: Record<string, string> = {
+  'https://api.deepseek.com': 'https://platform.deepseek.com/top_up',
+  'https://api.anthropic.com/v1': 'https://platform.claude.com/',
+  'https://generativelanguage.googleapis.com/v1beta': 'https://aistudio.google.com/',
+  'https://api.commandcode.ai/provider/v1': 'https://commandcode.ai/studio/',
+  'https://amr-link.open-design.ai/v1': 'https://open-design.ai/cloud/dashboard',
+  'https://api.openai.com/v1': 'https://platform.openai.com/usage',
+}
 
 function RerunWithModel({
   message,
@@ -132,6 +139,9 @@ export const AssistantMessage = memo(function AssistantMessage({
   const view = useReplyView(message, streaming)
   const panelEntry = useSearchPanel((state) => state.entry)
   const notice = streaming ? null : describeReply(message)
+  const baseUrl = message.baseUrl ?? useSettings.getState().apiBaseUrl
+  const accountLogin = message.serviceId?.startsWith('model-siwc-')
+  const usageUrl = accountLogin ? 'https://chatgpt.com/settings/usage' : usageUrls[baseUrl.replace(/\/+$/, '')]
   // 安全拒绝：已下发的思考与正文按协议丢弃，只显示模板答复。
   const refused = message.stopReason === 'refusal'
   const answer = refused ? null : view.answer
@@ -204,23 +214,24 @@ export const AssistantMessage = memo(function AssistantMessage({
                 <button
                   type="button"
                   className={styles.noticeAction}
-                  onClick={() => openSettings('models')}
+                  onClick={() => openConnectionFor(baseUrl, message.serviceId)}
                 >
-                  {t('changeApiKey')}
+                  {accountLogin ? (zh ? '重新授权此账号' : 'Reconnect this account') : t('changeApiKey')}
                 </button>
               </>
             ) : null}
             {notice.action === 'topUp' ? (
               <>
                 {' '}
-                <a
-                  className={styles.noticeAction}
-                  href={TOP_UP_URL}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  {t('topUp')}
-                </a>
+                {usageUrl ? (
+                  <a className={styles.noticeAction} href={usageUrl} target="_blank" rel="noreferrer">
+                    {zh ? '查看服务用量' : 'View provider usage'}
+                  </a>
+                ) : (
+                  <button type="button" className={styles.noticeAction} onClick={() => openConnectionFor(baseUrl, message.serviceId)}>
+                    {zh ? '管理此连接' : 'Manage this connection'}
+                  </button>
+                )}
               </>
             ) : null}
           </span>

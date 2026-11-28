@@ -106,3 +106,5 @@
   gap: 8px;
   margin: 6px 10px 10px;
 }
+
+.quoteLink { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; border: 0; border-left: 2px solid var(--accent); background: var(--surface-sunken); color: var(--ink-secondary); padding: 5px 8px; font: inherit; font-size: 12px; cursor: pointer; }

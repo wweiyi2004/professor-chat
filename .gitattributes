@@ -1,0 +1,3 @@
+# Keep the trust anchor and the verbatim font licence independent of checkout EOL settings.
+src-tauri/src/update-public-key.bin -text
+src/assets/fonts/KaTeX-OFL.txt -text whitespace=-blank-at-eol

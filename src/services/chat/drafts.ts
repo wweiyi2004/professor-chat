@@ -9,7 +9,8 @@ import {
   validateFiles,
   type UploadTask,
 } from '../attachments.js'
-import type { FileAttachment } from './types.js'
+import type { FileAttachment, MessageQuote } from './types.js'
+import { readStoredDrafts, writeStoredDraft } from './draftStorage.js'
 
 export type DraftAttachment = {
   /** 本地标识，也是 IndexedDB 原件与上传任务的 key */
@@ -20,11 +21,15 @@ export type DraftAttachment = {
   isImage: boolean
 }
 
-type Draft = {
+export type Draft = {
   text: string
   attachments: DraftAttachment[]
   referencedAssetIds?: string[]
   referencedChunks?: { assetId: string; chunkId: string }[]
+  quote?: MessageQuote
+  sessionInstruction?: string
+  presetName?: string
+  omitInstructions?: boolean
 }
 
 export const EMPTY_DRAFT: Draft = { text: '', attachments: [] }
@@ -32,10 +37,75 @@ export const EMPTY_DRAFT: Draft = { text: '', attachments: [] }
 export const getDraftKey = (sessionId: string | null, projectId?: string | null) =>
   sessionId ?? (projectId ? `project-draft:${projectId}` : null)
 
-/** 草稿只保存在本次页面的内存中。新对话按项目隔离。 */
-export const useDrafts = create<{ drafts: Map<string | null, Draft> }>(() => ({
+export const useDrafts = create<{ drafts: Map<string | null, Draft>; storageFailed: boolean; reading: Set<string | null> }>(() => ({
   drafts: new Map(),
+  storageFailed: false,
+  reading: new Set(),
 }))
+
+// File selection may outlive the mounted composer. Serialize inspections per
+// draft so overlapping selections see the right count and a send cannot race them.
+type FileSelection = { tail: Promise<void>; cancelled: boolean }
+const selections = new Map<string | null, FileSelection>()
+export function queueDraftFiles(key: string | null, read: (valid: () => boolean) => Promise<void>): Promise<void> {
+  const queue = selections.get(key) ?? { tail: Promise.resolve(), cancelled: false }
+  const task = queue.tail.catch(() => {}).then(async () => {
+    if (!queue.cancelled) { await read(() => !queue.cancelled) }
+  })
+  queue.tail = task
+  selections.set(key, queue)
+  useDrafts.setState({ reading: new Set(selections.keys()) })
+  return task.finally(() => {
+    if (selections.get(key)?.tail === task) {
+      selections.delete(key)
+      useDrafts.setState({ reading: new Set(selections.keys()) })
+    }
+  })
+}
+
+export const waitForDraftFiles = () => Promise.allSettled([...selections.values()].map(queue => queue.tail))
+
+function cancelDraftFiles(key: string | null) {
+  const queue = selections.get(key)
+  if (queue) {
+    queue.cancelled = true
+    selections.delete(key)
+    useDrafts.setState({ reading: new Set(selections.keys()) })
+  }
+}
+
+let restore: Promise<void> | undefined
+const editedBeforeRestore = new Set<string | null>()
+let restored = false
+export const initDrafts = () => (restore ??= readStoredDrafts().then(saved => {
+  useDrafts.setState(state => {
+    const drafts = new Map(state.drafts)
+    for (const [key, draft] of saved) {
+      if (!editedBeforeRestore.has(key)) { drafts.set(key, draft) }
+    }
+    return { drafts }
+  })
+  restored = true
+  editedBeforeRestore.clear()
+}).catch(() => { restore = undefined; useDrafts.setState({ storageFailed: true }) }))
+
+const pending = new Map<string | null, Draft | undefined>()
+let writing: Promise<void> | undefined
+export const flushDrafts = async (): Promise<void> => {
+  while (pending.size || writing) {
+    writing ??= (async () => {
+      for (const [key, draft] of pending) {
+        await writeStoredDraft(key, draft)
+        if (pending.get(key) === draft) { pending.delete(key) }
+      }
+      useDrafts.setState({ storageFailed: false })
+    })().catch(error => {
+      useDrafts.setState({ storageFailed: true })
+      throw error
+    }).finally(() => { writing = undefined })
+    await writing
+  }
+}
 
 export const getDraft = (sessionId: string | null): Draft =>
   useDrafts.getState().drafts.get(sessionId) ?? EMPTY_DRAFT
@@ -44,16 +114,28 @@ const updateDraft = (sessionId: string | null, update: (draft: Draft) => Draft) 
   useDrafts.setState((state) => {
     const draft = update(state.drafts.get(sessionId) ?? EMPTY_DRAFT)
     const drafts = new Map(state.drafts)
-    if (draft.text || draft.attachments.length || draft.referencedAssetIds?.length || draft.referencedChunks?.length) {
+    if (draft.text || draft.attachments.length || draft.referencedAssetIds?.length || draft.referencedChunks?.length || draft.quote || draft.sessionInstruction !== undefined || draft.omitInstructions) {
       drafts.set(sessionId, draft)
     } else {
       drafts.delete(sessionId)
     }
+    if (!restored) { editedBeforeRestore.add(sessionId) }
+    pending.set(sessionId, drafts.get(sessionId))
+    void flushDrafts().catch(() => {})
     return { drafts }
   })
 
 export const setDraftText = (sessionId: string | null, text: string) =>
-  updateDraft(sessionId, (draft) => ({ ...draft, text }))
+  updateDraft(sessionId, (draft) => ({ ...draft, text, presetName: text.trim() ? draft.presetName : undefined }))
+
+export const insertDraftPreset = (key: string | null, text: string, name: string) =>
+  updateDraft(key, draft => ({ ...draft, presetName: name, text: draft.text ? draft.text + '\n' + text : text }))
+
+export const setDraftQuote = (key: string | null, quote: MessageQuote | undefined) =>
+  updateDraft(key, draft => ({ ...draft, quote }))
+
+export const setDraftInstruction = (key: string | null, sessionInstruction: string | undefined, omitInstructions: boolean) =>
+  updateDraft(key, draft => ({ ...draft, sessionInstruction, omitInstructions }))
 
 const upload = (attachment: DraftAttachment, baseUrl?: string, serviceId?: string) => {
   // 上传任务负责记录错误，输入框的附件卡片展示失败及重试入口。
@@ -165,7 +247,7 @@ export const retryDraftAttachment = (
 /** 发送按钮和实际提交共用规则：有内容，且全部附件已上传成功。 */
 export const prepareDraftMessage = (draft: Draft, tasks: Record<string, UploadTask>) => {
   const text = draft.text.trim()
-  if (!text && draft.attachments.length === 0) {
+  if (!text && draft.attachments.length === 0 && !draft.quote) {
     return null
   }
   const files: (FileAttachment & { blob: Blob })[] = []
@@ -211,13 +293,12 @@ export const clearSentDraft = (sessionId: string | null) => {
 
 /** 删除会话或替换历史成功后，释放尚未发送的草稿及上传任务。 */
 export const clearDraft = (sessionId: string | null) => {
+  cancelDraftFiles(sessionId)
   getDraft(sessionId).attachments.forEach((attachment) => cancelUpload(attachment.id))
   updateDraft(sessionId, () => EMPTY_DRAFT)
 }
 
 export const clearAllDrafts = () => {
-  for (const draft of useDrafts.getState().drafts.values()) {
-    draft.attachments.forEach((attachment) => cancelUpload(attachment.id))
-  }
-  useDrafts.setState({ drafts: new Map() })
+  for (const key of selections.keys()) { cancelDraftFiles(key) }
+  for (const key of useDrafts.getState().drafts.keys()) { clearDraft(key) }
 }

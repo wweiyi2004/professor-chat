@@ -1,3 +1,4 @@
+import { questionText } from '../types.js'
 import type { ServerToolUseBlock } from '../../api/types.js'
 import { getVisibleMessages, normalizeSession } from '../branches.js'
 import { describeReply } from '../describe.js'
@@ -40,7 +41,7 @@ const userFragments = (message: UserMessage, exportImage: ExportImage): Fragment
   })
   return [
     ...(files.length > 0 ? [{ type: 'FILE' as const, files }] : []),
-    { type: 'REQUEST', content: message.content },
+    { type: 'REQUEST', content: questionText(message) },
   ]
 }
 

@@ -161,7 +161,7 @@ const persistWorkspace = async (): Promise<void> => {
   }
 }
 
-const applyPersistedWorkspace = (saved: Partial<PersistedWorkspace> | null) => {
+const applyPersistedWorkspace = async (saved: Partial<PersistedWorkspace> | null): Promise<void> => {
   if (saved === null) {
     syncViewState({ ready: true })
     return
@@ -187,7 +187,9 @@ const applyPersistedWorkspace = (saved: Partial<PersistedWorkspace> | null) => {
     saved.contextBudgetTokens >= 1024
       ? Math.round(saved.contextBudgetTokens)
       : DEFAULT_CONTEXT_BUDGET
+  const reindexed = await projectCore.refreshFileIndexes()
   syncViewState({ ready: true, activeProjectId, contextBudgetTokens: budget })
+  if (reindexed) {await persistWorkspace()}
 }
 
 export const initProjectWorkspace = async (): Promise<void> => {
@@ -201,7 +203,7 @@ export const initProjectWorkspace = async (): Promise<void> => {
     const saved = inNativeHost()
       ? await nativeWorkspaceKvGet<PersistedWorkspace>(projectWorkspaceKey)
       : (JSON.parse(localStorage.getItem(workspaceKey(LOCAL_KEY)) ?? 'null') as PersistedWorkspace | null)
-    applyPersistedWorkspace(saved)
+    await applyPersistedWorkspace(saved)
   }).finally(() => {
     initPromise = null
   })

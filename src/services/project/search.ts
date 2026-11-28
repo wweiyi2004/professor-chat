@@ -1,5 +1,7 @@
 import { getVisibleMessages } from '../chat/branches.js'
-import type { Session } from '../chat/types.js'
+import type { AssistantMessage, Session } from '../chat/types.js'
+import type { Nodes } from 'mdast'
+import { toMdAst } from '../markdown/parse.js'
 import { tokenizeQuery } from './budget.js'
 import { formatLocatorLabel } from './parsers.js'
 import type {
@@ -12,7 +14,7 @@ import type {
 
 const getMessagePlainText = (message: Session['messages'][number]): string => {
   if (message.role === 'user') {
-    return message.content
+    return [message.content, ...message.files.map((file) => file.name)].filter(Boolean).join('\n')
   }
   return message.blocks
     .filter((b): b is Extract<typeof b, { type: 'text' }> => b.type === 'text' && !b.isTemplate)
@@ -102,10 +104,13 @@ export const searchWorkspace = (
     if (!projectMatches(ownerProjectId)) {
       continue
     }
-    const visibleIds = new Set(getVisibleMessages(session).map((m) => m.id))
+    const visible = getVisibleMessages(session)
+    const firstQuestion = visible.find((message) => message.role === 'user')
+    const displayTitle = session.title || firstQuestion?.content.trim().slice(0, 72) || firstQuestion?.files[0]?.name || ''
+    const visibleIds = new Set(visible.map((m) => m.id))
     for (const msg of session.messages) {
       const body = getMessagePlainText(msg)
-      const score = scoreText(`${session.title}\n${body}`, phrase, terms)
+      const score = scoreText(msg.id === firstQuestion?.id ? displayTitle + '\n' + body : body, phrase, terms)
       if (score <= 0) {
         continue
       }
@@ -118,7 +123,7 @@ export const searchWorkspace = (
         sessionId: session.id,
         messageId: msg.id,
         branchState: isVisible ? 'visible' : 'alternate',
-        title: session.title || 'Untitled session',
+        title: displayTitle,
         snippet: extractSnippet(body || session.title, phrase, terms),
       })
     }
@@ -194,47 +199,52 @@ export const searchWorkspace = (
   return hits.sort((a, b) => b.score - a.score).slice(0, limit)
 }
 
-/** Builds a hierarchical/flat navigable outline of headings across the visible branch of a session. */
-export const buildSessionOutline = (session: Session): OutlineNode[] => {
-  const visible = getVisibleMessages(session)
-  const nodes: OutlineNode[] = []
-  let turnIndex = 0
+type Heading = { title: string; level: number }
+const headingCache = new WeakMap<AssistantMessage, { markdown: string; headings: Heading[] }>()
 
-  for (const msg of visible) {
-    if (msg.role === 'user') {
-      turnIndex += 1
-      const title = msg.content.replace(/\s+/g, ' ').trim().slice(0, 72) || `Turn ${turnIndex}`
-      nodes.push({
-        id: `${session.id}#q-${msg.id}`,
-        messageId: msg.id,
-        title: `Q${turnIndex}: ${title}`,
-        level: 1,
-        children: [],
-      })
-      continue
-    }
+const outlineText = (node: Nodes): string => {
+  if ('children' in node) { return node.children.map(outlineText).join('') }
+  if ('value' in node) { return node.value }
+  if (node.type === 'image') { return node.alt || '' }
+  return ''
+}
 
-    const parent = nodes[nodes.length - 1]
-    const text = getMessagePlainText(msg)
-    for (const line of text.split('\n')) {
-      const heading = line.match(/^(#{1,4})\s+(.+?)\s*$/)
-      if (!heading) {
-        continue
-      }
-      const child: OutlineNode = {
-        id: `${session.id}#h-${msg.id}-${parent ? parent.children.length : nodes.length}`,
-        messageId: msg.id,
-        title: heading[2].trim(),
-        level: heading[1].length + (parent ? 1 : 0),
-        children: [],
-      }
-      if (parent) {
-        parent.children.push(child)
-      } else {
-        nodes.push(child)
-      }
+function getHeadings(reply: AssistantMessage, markdown: string): Heading[] {
+  const old = headingCache.get(reply)
+  if (old?.markdown === markdown) { return old.headings }
+  const headings: Heading[] = []
+  const visit = (node: Nodes) => {
+    if (node.type === 'heading') {
+      const title = outlineText(node).trim()
+      if (title) { headings.push({ title, level: node.depth }) }
+    } else if ('children' in node) {
+      node.children.forEach(visit)
     }
   }
+  if (markdown) { visit(toMdAst(markdown, { disableLink: false, sources: undefined })) }
+  headingCache.set(reply, { markdown, headings })
+  return headings
+}
 
+export const buildSessionOutline = (
+  session: Session,
+  answerMarkdown: (message: AssistantMessage) => string = getMessagePlainText
+): OutlineNode[] => {
+  const nodes: OutlineNode[] = []
+  for (const msg of getVisibleMessages(session)) {
+    if (msg.role === 'user') {
+      const title = msg.content.replace(/\s+/g, ' ').trim().slice(0, 72) || msg.files.map((file) => file.name).join(', ')
+      nodes.push({ id: msg.id, messageId: msg.id, title, level: 1, children: [] })
+      continue
+    }
+    const parent = nodes.at(-1)
+    if (!parent) { continue }
+    for (const heading of getHeadings(msg, answerMarkdown(msg))) {
+      parent.children.push({
+        id: msg.id + '#heading-' + parent.children.length, messageId: msg.id,
+        title: heading.title, level: heading.level + 1, children: [],
+      })
+    }
+  }
   return nodes
 }
