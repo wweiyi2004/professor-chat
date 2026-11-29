@@ -7,7 +7,8 @@ import { useIsMobile } from '../../app/viewport.js'
 import { useTranslate } from '../../i18n/index.js'
 import { DEFAULT_API_BASE_URL } from '../../services/api/config.js'
 import { canUseModelSearch, modelProfileId, supportedReasoningEfforts } from '../../services/modelServices.js'
-import { ACCEPT, useUploads } from '../../services/attachments.js'
+import { resolveMimeType, useUploads } from '../../services/attachments.js'
+import { isAndroidHost } from '../../services/platform/android.js'
 import {
   addDraftFiles,
   EMPTY_DRAFT,
@@ -33,6 +34,7 @@ import { showToast } from '../base/toastState.js'
 import { V2Icon } from '../base/v2Icons.js'
 import { ensureModelCredential } from '../settings/settingsDialogState.js'
 import styles from './ChatInput.module.css'
+import { AttachmentPicker } from './AttachmentPicker.js'
 import { DraftAttachments } from './DraftAttachments.js'
 import { DragMask, useFileDrop } from './DragMask.js'
 import { EFFORT_LABELS, MobileComposerTools } from './MobileComposerTools.js'
@@ -85,7 +87,6 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
   const readingFiles = useDrafts(state => state.reading.has(draftKey))
   const storageFailed = useDrafts(state => state.storageFailed)
   const isMobile = useIsMobile()
-  const fileInputRef = useRef<HTMLInputElement>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
 
   useLayoutEffect(() => {
@@ -97,7 +98,7 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
     }
   }, [text])
 
-  const acceptFiles = async (files: File[]) => {
+  const acceptFiles = async (files: File[], assetId?: string, fromPicker = false) => {
     if (!files.length || !capabilities.attachments || useChatStore.getState().importingHistory) { return }
     try {
       await queueDraftFiles(draftKey, async valid => {
@@ -108,7 +109,17 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
         if (!valid()) { return }
         if (result.problems.length) { showToast(result.problems.join(' · ')) }
         if (!result.files.length) { return }
-        const error = addDraftFiles(draftKey, result.files, capabilities.deepSeek ? baseUrl : null, undefined, modelProfileId(serviceId))
+        // Android grants the WebView temporary access to the picker URI. Keep
+        // the input alive until the draft owns the original bytes.
+        const originals: File[] = []
+        for (const file of result.files) {
+          if (!valid()) { return }
+          originals.push(fromPicker && isAndroidHost() && !assetId
+            ? new File([await file.arrayBuffer()], file.name, { type: resolveMimeType(file), lastModified: file.lastModified })
+            : file)
+        }
+        if (!valid()) { return }
+        const error = addDraftFiles(draftKey, originals, capabilities.deepSeek ? baseUrl : null, assetId ? [assetId] : undefined, modelProfileId(serviceId))
         if (error) { showToast(error) }
       })
     } catch (error) {
@@ -210,18 +221,16 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
     onSelect: () => choose({ reasoningEffort: lv }),
   }))
   const insertPrompt = (preset: string, name: string) => insertDraftPreset(draftKey, preset, name)
-  const uploadButton = capabilities.attachments ? (
-    <button
-      type="button"
-      className={clsx(styles.cBtn, styles.cBtnIconOnly)}
-      aria-label={t('uploadFile')}
-      title={t('uploadFile')}
-      disabled={importingHistory}
-      onClick={() => fileInputRef.current?.click()}
-    >
-      <V2Icon name="clip" size={15} />
-    </button>
+  const attachmentPicker = (onDone?: () => void) => capabilities.attachments ? (
+    <AttachmentPicker sessionId={sessionId} zh={zh} compact={!isMobile}
+      disabled={importingHistory} canPickImages={Boolean(capabilities.deepSeek || capabilities.vision)}
+      onPick={async (files, assetId) => { await acceptFiles(files, assetId, true); onDone?.() }} />
   ) : null
+  const instruction = <TurnInstruction sessionId={sessionId} draftKey={draftKey} zh={zh} compact={!isMobile} />
+  const voiceButton = voice.available && (
+    <VoiceButton status={voice.status} seconds={voice.seconds} disabled={importingHistory}
+      onClick={() => void voice.toggle()} />
+  )
 
   return (
     <footer className={styles.composerZone}>
@@ -250,75 +259,64 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
               'Switch to a model that supports attachments or remove them.'}</div>
           ) : null}
           {attachments.length > 0 ? (
-            <div className={styles.attachments}>
-              <DraftAttachments
-                items={attachments}
-                capabilities={capabilities}
-                onRetry={retryFile}
-                onRemove={removeFile}
-              />
-            </div>
+            <DraftAttachments
+              items={attachments}
+              capabilities={capabilities}
+              onRetry={retryFile}
+              onRemove={removeFile}
+            />
           ) : null}
 
-          {recording && isMobile ? (
-            <Spectrum getAnalyser={voice.getAnalyser} />
-          ) : (
-            <textarea
-              ref={textareaRef}
-              className={styles.textarea}
-              rows={1}
-              value={text}
-              disabled={importingHistory}
-              aria-label={zh ? '输入消息' : 'Message input'}
-              placeholder={zh ? '输入消息…' : 'Write a message…'}
-              onChange={(event) => setText(event.target.value)}
-              onPaste={(event) => {
-                const files = Array.from(event.clipboardData?.files ?? [])
-                if (files.length > 0 && capabilities.attachments) {
-                  event.preventDefault()
-                  void acceptFiles(files)
-                }
-              }}
-              onKeyDown={(event) => {
-                if (event.nativeEvent.isComposing) {
-                  return
-                }
-                if (event.key === 'Enter' && !event.shiftKey && !event.ctrlKey && !isMobile) {
-                  event.preventDefault()
-                  void send()
-                }
-              }}
-            />
-          )}
+          <textarea
+            ref={textareaRef}
+            className={styles.textarea}
+            rows={1}
+            value={text}
+            disabled={importingHistory}
+            aria-label={zh ? '输入消息' : 'Message input'}
+            placeholder={zh ? '输入消息…' : 'Write a message…'}
+            onChange={(event) => setText(event.target.value)}
+            onPaste={(event) => {
+              const files = Array.from(event.clipboardData?.files ?? [])
+              if (files.length > 0 && capabilities.attachments) {
+                event.preventDefault()
+                void acceptFiles(files)
+              }
+            }}
+            onKeyDown={(event) => {
+              if (event.nativeEvent.isComposing) {
+                return
+              }
+              if (event.key === 'Enter' && !event.shiftKey && !event.ctrlKey && !isMobile) {
+                event.preventDefault()
+                void send()
+              }
+            }}
+          />
 
           <div className={clsx(styles.composerBar, isMobile && styles.composerBarMobile)}>
-            <input
-              ref={fileInputRef}
-              type="file"
-              multiple
-              accept={ACCEPT}
-              hidden
-              onChange={(event) => {
-                const files = Array.from(event.target.files ?? [])
-                event.target.value = ''
-                void acceptFiles(files)
-              }}
-            />
             {isMobile ? (
-              <MobileComposerTools
-                zh={zh} uploadButton={uploadButton} onInsertPrompt={insertPrompt}
-                busy={importingHistory} streaming={streaming}
-                canGenerateImage={canGenerateImage} imageGeneration={imageGeneration}
-                thinkingOn={thinkingOn} thinkingLabel={thinkingLabel} reasoningEffort={reasoningEffort}
-                efforts={efforts} searchOn={searchOn} searchLabel={searchLabel} choose={choose}
-              />
+              <div className={styles.mobileControls}>
+                {recording ? <div className={styles.voiceMeter}>
+                  <Spectrum getAnalyser={voice.getAnalyser} />
+                  <span>{t('voiceInputTimer', { seconds: voice.seconds })}</span>
+                </div> : <MobileComposerTools
+                  zh={zh} attachments={attachmentPicker} instruction={instruction} onInsertPrompt={insertPrompt}
+                  busy={importingHistory} streaming={streaming}
+                  canGenerateImage={canGenerateImage} imageGeneration={imageGeneration}
+                  thinkingOn={thinkingOn} thinkingLabel={thinkingLabel} reasoningEffort={reasoningEffort}
+                  efforts={efforts} searchOn={searchOn} searchLabel={searchLabel} choose={choose}
+                />}
+                {voiceButton}
+              </div>
             ) : <div className={styles.composerControls}>
-              {uploadButton}
+              {attachmentPicker()}
 
               <PromptPresets
                 disabled={importingHistory}
                 onInsert={insertPrompt}
               />
+              {instruction}
 
               {canGenerateImage ? (
                 <button
@@ -384,14 +382,7 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
             </div>}
 
             <div className={styles.composerRight}>
-              {voice.available ? (
-                <VoiceButton
-                  status={voice.status}
-                  seconds={voice.seconds}
-                  disabled={importingHistory}
-                  onClick={() => void voice.toggle()}
-                />
-              ) : null}
+              {!isMobile && voiceButton}
               {streaming && sessionId !== null ? (
                 <button
                   type="button"
@@ -416,10 +407,6 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
               )}
             </div>
           </div>
-        </div>
-        <div className={styles.composerMeta}>
-          <TurnInstruction sessionId={sessionId} draftKey={draftKey} zh={zh} />
-          <span className={styles.footnote}>{t('contentCaveat')}</span>
         </div>
       </div>
     </footer>

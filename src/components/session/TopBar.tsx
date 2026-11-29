@@ -94,6 +94,10 @@ export const TopBar = ({
   ]
 
   const moreMenuItems: MenuOption[] = [
+    ...(isMobile ? [{
+      key: 'assets', label: zh ? '项目资料' : 'Project assets',
+      icon: <V2Icon name="folder" size={14} />, onSelect: openLibraryPage,
+    }] : []),
     ...(session && onOpenInstruction
       ? [
           {
@@ -160,7 +164,7 @@ export const TopBar = ({
         ) : null}
 
         <div className={styles.crumbGroup}>
-          {activeProject && activeView !== 'library' ? (
+          {!isMobile && activeProject && activeView !== 'library' ? (
             <>
               <button
                 type="button"
@@ -173,13 +177,16 @@ export const TopBar = ({
               <span className={styles.crumbSep}>/</span>
             </>
           ) : null}
-          <h1 className={styles.crumbTitle}>{title}</h1>
-          {activeView === 'chat' && session && <TurnNavigator sessionId={session.id} zh={zh} />}
+          <h1 className={styles.crumbTitle} title={title}>
+            {isMobile && activeView === 'chat' && session ? (zh ? '对话' : 'Chat') :
+              isMobile && activeView === 'project' ? (zh ? '项目' : 'Project') : title}
+          </h1>
+          {!isMobile && activeView === 'chat' && session && <TurnNavigator sessionId={session.id} zh={zh} />}
         </div>
       </div>
 
       <div className={styles.topRight}>
-        <Menu options={modelMenuItems}>
+        {(!isMobile || activeView === 'chat') && <Menu options={modelMenuItems}>
           {({ toggle }) => (
             <button
               type="button"
@@ -188,14 +195,14 @@ export const TopBar = ({
               title={zh ? '为下一条消息选择模型' : 'Choose a model for the next message'}
               onClick={toggle}
             >
-              <span className={styles.modelDot} />
-              <span className={styles.modelName}>{service.label}</span>
+              {isMobile ? <><V2Icon name="cpu" size={16} />{zh ? '模型' : 'Model'}</> :
+                <><span className={styles.modelDot} /><span className={styles.modelName}>{service.label}</span></>}
               <V2Icon name="chev-down" size={12} style={{ opacity: 0.65 }} />
             </button>
           )}
-        </Menu>
+        </Menu>}
 
-        <button
+        {!isMobile && <button
           type="button"
           className={clsx(styles.ghostPill, activeView === 'library' && styles.ghostPillActive)}
           aria-label={zh ? '项目资料' : 'Project assets'}
@@ -213,7 +220,7 @@ export const TopBar = ({
           <V2Icon name="folder" size={14} />
           <span className={styles.filesWord}>{zh ? '资料' : 'Assets'}</span>
           <span className={styles.pillBadge}>{scopedFileCount}</span>
-        </button>
+        </button>}
 
         <Menu options={moreMenuItems}>
           {({ toggle }) => (
@@ -232,7 +239,7 @@ export const TopBar = ({
               }
               onClick={toggle}
             >
-              <V2Icon name="more" size={16} />
+              <V2Icon name={isMobile ? 'list' : 'more'} size={18} />
             </button>
           )}
         </Menu>

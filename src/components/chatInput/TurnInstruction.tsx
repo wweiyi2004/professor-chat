@@ -8,7 +8,7 @@ import { Modal } from '../base/Modal.js'
 import { V2Icon } from '../base/v2Icons.js'
 import styles from './ChatInput.module.css'
 
-export function TurnInstruction({ sessionId, draftKey, zh }: { sessionId: string | null; draftKey: string | null; zh: boolean }) {
+export function TurnInstruction({ sessionId, draftKey, zh, compact }: { sessionId: string | null; draftKey: string | null; zh: boolean; compact: boolean }) {
   const [open, setOpen] = useState(false)
   const draft = useDrafts(state => state.drafts.get(draftKey))
   const sessionRule = useChatStore(state => sessionId ? state.sessionCache[sessionId]?.systemInstruction : undefined)
@@ -21,10 +21,10 @@ export function TurnInstruction({ sessionId, draftKey, zh }: { sessionId: string
   const label = zh ? '本轮指令' : 'Turn instructions'
   const summary = draft?.omitInstructions ? (zh ? '已停用' : 'Off') : skill?.name ?? draft?.presetName
   return <>
-    <button type="button" className={styles.instructionChip} aria-label={label}
+    <button type="button" className={compact ? styles.desktopTool : styles.mobileOption} aria-label={label}
       title={summary ? label + ' · ' + summary : label}
       onClick={() => { setEdit(localRule ?? ''); setOmit(Boolean(draft?.omitInstructions)); setOpen(true) }}>
-      <V2Icon name="settings" size={14} /> {label}{summary && <span> · {summary}</span>}
+      <V2Icon name="settings" size={16} /> {compact ? null : label}{!compact && summary && <span>{summary}</span>}
     </button>
     {open && <Modal title={label} closable onClose={() => setOpen(false)}
       footer={<><Button variant="outlined" onClick={() => setOpen(false)}>{zh ? '取消' : 'Cancel'}</Button>

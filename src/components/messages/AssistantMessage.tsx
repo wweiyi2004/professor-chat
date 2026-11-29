@@ -4,7 +4,8 @@ import { useTranslate } from '../../i18n/index.js'
 import clsx from 'clsx'
 import { ImageResult } from '../image/ImageResult.js'
 import { memo, useState } from 'react'
-import { IconRefreshOutline16, IconWarningOutline16 } from '../base/icons.js'
+import { IconWarningOutline16 } from '../base/icons.js'
+import { V2Icon } from '../base/v2Icons.js'
 import { describeReply } from '../../services/chat/describe.js'
 import { canContinueReply } from '../../services/chat/reply.js'
 import { illustrateReply, continueReply, getComposerOptions, getRerunOptions, regenerateReply, useChatStore } from '../../services/chat/store.js'
@@ -47,57 +48,45 @@ function RerunWithModel({
   message,
   disabled,
   onSelect,
+  onClose,
 }: {
   message: AssistantMessageType
   disabled: boolean
   onSelect: (service: ModelService) => void
+  onClose: () => void
 }) {
   const settings = useSettings()
   const zh = settings.locale === 'zh-CN'
   const title = zh ? '用另一模型重答' : 'Rerun with another model'
-  const [open, setOpen] = useState(false)
-  const choices = useModelChoices(open ? listModelServices(settings) : [], message.serviceId, zh)
+  const choices = useModelChoices(listModelServices(settings), message.serviceId, zh)
   return (
-    <>
-      <Button
-        size="s"
-        variant="outlined"
-        disabled={disabled}
-        aria-haspopup="dialog"
-        onClick={() => setOpen(true)}
-      >
-        {title}
-      </Button>
-      {open ? (
-        <Modal
-          title={title}
-          closable
-          onClose={() => setOpen(false)}
-        >
-          <div style={{ display: 'grid', gap: 8 }}>
-          {choices
-            .filter((option) => message.serviceId
-              ? modelConfigurationId(option) !== message.serviceId ||
-                option.model !== message.model || option.baseUrl !== message.baseUrl || option.protocol !== message.protocol
-              : option.model !== message.model)
-            .map((option) => (
-              <Button
-                key={option.id}
-                size="m"
-                variant="outlined"
-                disabled={disabled}
-                onClick={() => {
-                  setOpen(false)
-                  onSelect(option)
-                }}
-              >
-                {option.label}
-              </Button>
-            ))}
-          </div>
-        </Modal>
-      ) : null}
-    </>
+    <Modal
+      title={title}
+      closable
+      onClose={onClose}
+    >
+      <div style={{ display: 'grid', gap: 8 }}>
+      {choices
+        .filter((option) => message.serviceId
+          ? modelConfigurationId(option) !== message.serviceId ||
+            option.model !== message.model || option.baseUrl !== message.baseUrl || option.protocol !== message.protocol
+          : option.model !== message.model)
+        .map((option) => (
+          <Button
+            key={option.id}
+            size="m"
+            variant="outlined"
+            disabled={disabled}
+            onClick={() => {
+              onClose()
+              onSelect(option)
+            }}
+          >
+            {option.label}
+          </Button>
+        ))}
+      </div>
+    </Modal>
   )
 }
 
@@ -120,6 +109,8 @@ export const AssistantMessage = memo(function AssistantMessage({
 }) {
   const t = useTranslate()
   const zh = useSettings((state) => state.locale === 'zh-CN')
+  const [actionPanel, setActionPanel] = useState<'actions' | 'models' | null>(null)
+  const actionsLabel = zh ? '回答操作' : 'Answer actions'
   const projectId = useChatStore((state) => state.sessionCache[sessionId]?.projectId ?? null)
   const hasOriginalAttachments = useChatStore((state) => {
     const question = state.sessionCache[sessionId]?.messages.find((item) => item.id === message.parentId)
@@ -253,63 +244,52 @@ export const AssistantMessage = memo(function AssistantMessage({
       ) : null}
       {streaming ? null : (
         <div className={styles.bottom}>
-          <BranchSwitcher versions={versions} disabled={busy} onSelect={onSelectVersion} />
           <div className={clsx(styles.actions, isLast && styles.alwaysShow)}>
             {copyText ? <CopyButton text={copyText} /> : null}
-            {copyText ? (
-              <Button
-                size="s"
-                variant="outlined"
-                onClick={() =>
-                  openMessageShare({
-                    title: message.model ?? 'Professor Chat',
-                    text: formatAssistantSourceReferences(copyText, message),
-                  })
-                }
-              >
-                {zh ? '分享' : 'Share'}
-              </Button>
-            ) : null}
             {responseText && !refused ? (
               <ReadAloudButton messageId={message.id} text={responseText} />
             ) : null}
+            {(copyText || !message.generatedImageId || (isLast && canContinueReply(message))) &&
+              <IconButton icon={<V2Icon name="more" />} tooltip={actionsLabel} tooltipPlacement="bottom"
+                aria-haspopup="dialog" onClick={() => setActionPanel('actions')} />}
+          </div>
+          <BranchSwitcher versions={versions} disabled={busy} onSelect={onSelectVersion} />
+          {actionPanel === 'actions' && <Modal title={actionsLabel} closable
+            className={styles.actionPanel} mainClassName={styles.actionList} onClose={() => setActionPanel(null)}>
+            {copyText && <button type="button" onClick={() => {
+              setActionPanel(null)
+              openMessageShare({ title: message.model ?? 'Professor Chat', text: formatAssistantSourceReferences(copyText, message) })
+            }}><V2Icon name="share" />{zh ? '分享' : 'Share'}</button>}
+            {!message.generatedImageId && <>
+              <button type="button" disabled={busy || refused} onClick={() => {
+                setActionPanel(null)
+                void rerun(getComposerOptions(sessionId))
+              }}><V2Icon name="refresh" />{t('regenerate')}</button>
+              <button type="button" disabled={busy || refused} onClick={() => setActionPanel('models')}>
+                <V2Icon name="cpu" />{zh ? '用另一模型重答' : 'Rerun with another model'}
+              </button>
+            </>}
             {message.status === 'done' && responseText.length >= 150 &&
               (!message.illustrations?.length || message.illustrationError) && (
-                <Button size="s" variant="outlined" onClick={() => void illustrateReply(sessionId, message.id)}>
-                  {zh ? '为回答配图' : 'Illustrate answer'}
-                </Button>
+                <button type="button" onClick={() => {
+                  setActionPanel(null)
+                  void illustrateReply(sessionId, message.id)
+                }}><V2Icon name="image" />{zh ? '为回答配图' : 'Illustrate answer'}</button>
               )}
-            {message.generatedImageId ? null : <>
-            <IconButton
-              icon={<IconRefreshOutline16 />}
-              tooltip={t('regenerate')}
-              tooltipPlacement="bottom"
-              disabled={busy || refused}
-              onClick={() => void rerun(getComposerOptions(sessionId))}
-            />
-            <RerunWithModel
-              message={message}
-              disabled={busy || refused}
-              onSelect={(service) => void rerun(getRerunOptions(sessionId, service.id))}
-            />
-            </>}
-          </div>
-          {isLast && canContinueReply(message) ? (
-            <Button
-              variant="outlined"
-              size="s"
-              className={styles.continueButton}
-              disabled={busy}
+            {isLast && canContinueReply(message) && <button type="button" disabled={busy}
               onClick={async () => {
+                setActionPanel(null)
                 const { service } = getComposerOptions(sessionId)
                 if (!await ensureModelCredential(message.baseUrl ?? service.baseUrl, message.serviceId)) { return }
                 stopReadAloud()
                 continueReply(sessionId, message.id)
               }}
             >
-              {t('continueGenerating')}
-            </Button>
-          ) : null}
+              <V2Icon name="chev-right" />{t('continueGenerating')}
+            </button>}
+          </Modal>}
+          {actionPanel === 'models' && <RerunWithModel message={message} disabled={busy || refused}
+            onClose={() => setActionPanel(null)} onSelect={(service) => void rerun(getRerunOptions(sessionId, service.id))} />}
         </div>
       )}
     </div>

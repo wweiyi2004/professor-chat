@@ -804,7 +804,7 @@ const checkSidebar = async () => {
 const checkCrossModel = async () => {
   await setProtocol('messages')
   await freshChat()
-  await evalUi(`qa.file(document.querySelector('footer input[type=file]'), 'qa-frozen-notes.txt',
+  await evalUi(`qa.file(document.querySelector('footer input[type=file]:not([accept="image/*"])'), 'qa-frozen-notes.txt',
     ${q(Array.from(Buffer.from('Frozen attachment bytes.')))}, 'text/plain')`)
   await until(() => evalUi(`(() => {
     const button = qa.find('Send|发送');
@@ -815,6 +815,9 @@ const checkCrossModel = async () => {
   await send(prompt)
   await waitText('Model=deepseek-flash answered cleanly.')
   await terminalReply(prompt)
+  if (await evalUi(`Boolean(qa.find('Answer actions|回答操作'))`)) {
+    await click('Answer actions|回答操作')
+  }
   await until(() => evalUi(`Boolean(qa.find('Rerun with another model|用另一模型重答') && !qa.find('Rerun with another model|用另一模型重答').disabled)`),
     'Model A reply did not expose rerun controls')
   await click('Rerun with another model|用另一模型重答')

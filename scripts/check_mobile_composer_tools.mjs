@@ -3,7 +3,7 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { projectImport, runBrowserFixture } from './browser_ui_fixture.mjs'
 
-const output = new URL('../output/m15-composer/', import.meta.url)
+const output = new URL('../output/m16-mobile/', import.meta.url)
 const source = `
 import { createRoot } from 'react-dom/client'
 import { App } from ${projectImport('app/App.tsx')}
@@ -95,9 +95,7 @@ await runBrowserFixture(source, async ({ evaluate, send, waitFor }) => {
       ['en-US', 'light', true], ['en-US', 'dark', false],
     ]) {
       const zh = locale === 'zh-CN'
-      const grouped = width <= 360 || image
       const labels = {
-        attach: zh ? '上传文件' : 'Upload files',
         prompt: zh ? '快捷提问' : 'Quick prompts',
         search: zh ? '智能搜索' : 'Search',
         image: zh ? '模型生图' : 'Image tool',
@@ -111,15 +109,16 @@ await runBrowserFixture(source, async ({ evaluate, send, waitFor }) => {
       }
       const tag = `${width}/${locale}/${theme}/image:${image}`
       const thread = (level) => `${labels.thinking} · ${level}`
-      const expected = (level) => [labels.attach, thread(level), labels.voice, labels.send, ...(
-        grouped ? [labels.tools] : [labels.prompt, labels.search]
-      )]
+      const expected = (level) => [labels.tools, thread(level), labels.voice, labels.send]
 
       await metrics(width, 760)
       await evaluate(`composerFixture.reset(${JSON.stringify(locale)}, ${JSON.stringify(theme)}, ${image})`)
       await waitFor(() => evaluate(`document.body.classList.contains('${theme}') && innerWidth === ${width} && Boolean(${find(thread(labels.off))})`))
       const resting = await layout()
       verifyRow(resting, expected(labels.off), tag)
+      const mic = resting.buttons.find(button => button.label === labels.voice)
+      const sendButton = resting.buttons.find(button => button.label === labels.send)
+      assert.ok(sendButton.left - mic.right >= 24, tag + ': voice and send separation')
 
       await click(thread(labels.off))
       await waitFor(() => shown(labels.high, true))
@@ -152,15 +151,14 @@ await runBrowserFixture(source, async ({ evaluate, send, waitFor }) => {
       await metrics(width, 760)
       await waitFor(() => evaluate('Math.abs(visualViewport.height - 760) < 1'))
 
-      if (grouped) {
-        await click(labels.tools)
-        const searchOff = labels.search + labels.off
-        await waitFor(() => shown(searchOff, true))
-        if (width === 390 && zh && theme === 'dark') { await capture('390-zh-dark-tools.png') }
-        await click(searchOff, true)
-      } else {
-        await click(labels.search)
-      }
+      await click(labels.tools)
+      const searchOff = labels.search + labels.off
+      await waitFor(() => shown(searchOff, true))
+      assert.ok(await shown(zh ? '图片' : 'Photos', true))
+      assert.ok(await shown(zh ? '文件' : 'Files', true))
+      assert.ok(await shown(zh ? '本轮指令' : 'Turn instructions', true))
+      if (width === 390 && zh && theme === 'dark') { await capture('390-zh-dark-tools.png') }
+      await click(searchOff, true)
       await expectOption('search', true)
 
       if (image) {
@@ -177,13 +175,11 @@ await runBrowserFixture(source, async ({ evaluate, send, waitFor }) => {
       }
 
       if (width === 320 && zh && theme === 'light' || width === 390 && !zh && theme === 'dark') {
-        if (grouped) { await click(labels.tools) }
-        await click(labels.prompt, grouped)
+        await click(labels.tools)
+        await click(labels.prompt, true)
         await waitFor(() => evaluate(`Boolean(document.querySelector('[role=dialog]')?.textContent.includes(${JSON.stringify(labels.prompt)}))`))
-        if (grouped) {
-          await evaluate('document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))')
-          await waitFor(() => shown(labels.prompt, true))
-        }
+        await evaluate('document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))')
+        await waitFor(() => shown(labels.prompt, true))
         await closeDialog()
       }
 
@@ -193,7 +189,7 @@ await runBrowserFixture(source, async ({ evaluate, send, waitFor }) => {
       await click(turnOff, true)
       await expectOption('thinking', false)
       assert.ok(await shown(thread(labels.off)), tag)
-      report.push({ width, locale, theme, image, grouped, minTouch: Math.min(...maximum.buttons.map(b => b.width)),
+      report.push({ width, locale, theme, image, micSendGap: sendButton.left - mic.right, minTouch: Math.min(...maximum.buttons.map(b => b.width)),
         composerHeight: maximum.cardHeight, shortViewportHeight: withKeyboard.viewport })
     }
   }

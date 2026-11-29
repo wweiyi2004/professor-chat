@@ -86,11 +86,16 @@ await runBrowserFixture(source, async ({ evaluate, send, waitFor }) => {
       mobile: width < 600,
       deviceScaleFactor: 1,
     })
-    const headerFits = await evaluate(
-      "(()=>{let a=document.querySelector('header button[aria-label^=对话大纲，第]').getBoundingClientRect(),b=document.querySelector('header button[aria-label=切换模型]').getBoundingClientRect();return a.right<=b.left+1})()"
-    )
-    assert(headerFits, 'Turn counter must not overlap the model selector at ' + width + 'px')
-    await click('document.querySelector(\'header button[aria-label^="对话大纲，第"]\')')
+    if (width < 768) {
+      await click('document.querySelector(\'header button[aria-label="对话大纲、导出与工具"]\')')
+      await click('[...document.querySelectorAll(\'[role=menuitem]\')].find(item => item.textContent.trim() === "对话大纲")')
+    } else {
+      const headerFits = await evaluate(
+        "(()=>{let a=document.querySelector('header button[aria-label^=对话大纲，第]').getBoundingClientRect(),b=document.querySelector('header button[aria-label=切换模型]').getBoundingClientRect();return a.right<=b.left+1})()"
+      )
+      assert(headerFits, 'Turn counter must not overlap the model selector at ' + width + 'px')
+      await click('document.querySelector(\'header button[aria-label^="对话大纲，第"]\')')
+    }
     await waitFor(() => evaluate('Boolean(' + d + ')'))
     const sec = d + '.querySelector(\'button[aria-label="第 3 轮回答章节"]\')'
     if (!(await evaluate('Boolean(' + exact('小结 3', d) + ')'))) {
@@ -137,11 +142,10 @@ await runBrowserFixture(source, async ({ evaluate, send, waitFor }) => {
     await click(exact('↓ 回到最新'))
   }
   await evaluate('navigationTest.jump("nav-main","a3",{headingIndex:0})')
-  await waitFor(() =>
-    evaluate(
-      "document.querySelector('header button[aria-label^=对话大纲，第]')?.textContent.includes('3 / 8')"
-    )
-  )
+  await click('document.querySelector(\'header button[aria-label="对话大纲、导出与工具"]\')')
+  await click('[...document.querySelectorAll(\'[role=menuitem]\')].find(item => item.textContent.trim() === "对话大纲")')
+  await waitFor(() => evaluate(d + '?.querySelector(\'[class*="cardActive"]\')?.textContent.includes("第 3 轮")'))
+  await click(d + '.querySelector(\'button[aria-label="关闭"]\')')
   await evaluate(
     `(()=>{const p=${sourceBox('a3')}.querySelector('.ds-assistant-message-main-content p');const r=document.createRange();r.selectNodeContents(p);const s=getSelection();s.removeAllRanges();s.addRange(r)})()`
   )

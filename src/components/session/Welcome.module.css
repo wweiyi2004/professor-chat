@@ -132,3 +132,19 @@
     width: min(44%, 112px);
   }
 }
+
+@container (max-width: 480px) {
+  .starterRow {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: min(100%, 340px);
+  }
+  .starterBtn {
+    min-width: 0;
+    min-height: 44px;
+    justify-content: center;
+    padding: 6px 8px;
+    border-radius: var(--radius-sm);
+    line-height: 1.35;
+  }
+}

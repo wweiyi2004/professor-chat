@@ -306,7 +306,8 @@ export const getFileViewType = (name: string) => {
 }
 
 /** 取文件的 MIME：优先用浏览器给出的类型，缺失时按扩展名推断 */
-export const resolveMimeType = (file: File) => file.type || MIME_BY_EXT[getFileExt(file.name)] || ''
+export const resolveMimeType = (file: File) =>
+  file.type && file.type !== 'application/octet-stream' ? file.type : getFileViewType(file.name) || file.type
 
 export const isImage = (mimeType: string) => mimeType.startsWith('image/')
 

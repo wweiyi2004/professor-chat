@@ -15,7 +15,8 @@ export const EFFORT_LABELS: Record<ReasoningEffort, { zh: string; en: string }> 
 
 type Props = {
   zh: boolean
-  uploadButton: ReactNode
+  attachments: (onDone: () => void) => ReactNode
+  instruction: ReactNode
   onInsertPrompt: (text: string, name: string) => void
   busy: boolean
   streaming: boolean
@@ -31,7 +32,7 @@ type Props = {
 }
 
 export function MobileComposerTools({
-  zh, uploadButton, onInsertPrompt, busy, streaming, canGenerateImage, imageGeneration,
+  zh, attachments, instruction, onInsertPrompt, busy, streaming, canGenerateImage, imageGeneration,
   thinkingOn, thinkingLabel, reasoningEffort, efforts, searchOn, searchLabel, choose,
 }: Props) {
   const [panel, setPanel] = useState<'thinking' | 'tools' | null>(null)
@@ -45,12 +46,12 @@ export function MobileComposerTools({
   const thinkButtonLabel = `${thinkingLabel} · ${thinkingOn ? effortLabel(reasoningEffort) : onOff(false)}`
 
   return (
-    <div className={clsx(styles.mobileControls, canGenerateImage && styles.mobileControlsWithImage)}>
-      {uploadButton}
-      <button type="button" className={clsx(styles.cBtn, styles.cBtnIconOnly, styles.mobileDirect)}
-        aria-label={promptLabel} title={promptLabel} aria-haspopup="dialog" disabled={busy}
-        onClick={() => setPromptsOpen(true)}>
-        <V2Icon name="spark" size={15} />
+    <>
+      <button type="button" className={clsx(styles.cBtn, styles.cBtnIconOnly,
+        (searchOn || (canGenerateImage && imageGeneration)) && styles.cBtnActive)}
+        aria-label={toolsLabel} title={toolsLabel} aria-haspopup="dialog" aria-expanded={panel === 'tools'}
+        onClick={() => setPanel('tools')}>
+        <V2Icon name="plus" size={20} />
       </button>
       <button type="button" className={clsx(styles.cBtn, styles.mobileThinking, thinkingOn && styles.cBtnActive)}
         aria-label={thinkButtonLabel} title={thinkButtonLabel} aria-haspopup="dialog"
@@ -58,18 +59,6 @@ export function MobileComposerTools({
         <V2Icon name="brain" size={15} />
         {thinkingOn ? effortLabel(reasoningEffort) : (zh ? '思考' : 'Think')}
         <V2Icon name="chev-down" size={10} />
-      </button>
-      <button type="button" className={clsx(styles.cBtn, styles.cBtnIconOnly, styles.mobileDirect, searchOn && styles.cBtnActive)}
-        aria-label={searchLabel} title={searchLabel} aria-pressed={searchOn}
-        onClick={() => choose({ search: !searchOn })}>
-        <V2Icon name="globe" size={15} />
-      </button>
-      <button type="button" className={clsx(styles.cBtn, styles.mobileToolsButton,
-        (searchOn || (canGenerateImage && imageGeneration)) && styles.cBtnActive)}
-        aria-label={toolsLabel} title={toolsLabel} aria-haspopup="dialog" aria-expanded={panel === 'tools'}
-        onClick={() => setPanel('tools')}>
-        <V2Icon name="more" size={16} />
-        {zh ? '工具' : 'Tools'}
       </button>
 
       {panel === 'thinking' ? (
@@ -94,6 +83,7 @@ export function MobileComposerTools({
 
       {panel === 'tools' ? (
         <Modal title={toolsLabel} className={styles.mobilePanel} mainClassName={styles.mobileOptions} closable onClose={close}>
+          {attachments(close)}
           <button type="button" className={styles.mobileOption} aria-pressed={searchOn}
             onClick={() => { choose({ search: !searchOn }); close() }}>
             <V2Icon name="globe" size={16} />
@@ -113,6 +103,7 @@ export function MobileComposerTools({
             <V2Icon name="spark" size={16} />
             {promptLabel}
           </button>
+          {instruction}
         </Modal>
       ) : null}
 
@@ -122,6 +113,6 @@ export function MobileComposerTools({
           close()
         }} />
       ) : null}
-    </div>
+    </>
   )
 }

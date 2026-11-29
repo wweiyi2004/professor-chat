@@ -262,3 +262,16 @@
     display: none;
   }
 }
+
+@media (width < 768px) {
+  .topbar { padding-inline: 8px; }
+  .topRight { gap: 8px; }
+  .iconBtn { width: 44px; height: 44px; }
+  .modelPill {
+    height: 44px;
+    padding-inline: 8px;
+    background: transparent;
+    border: 0;
+  }
+  .windowsTopbar { padding-inline-end: 0; }
+}

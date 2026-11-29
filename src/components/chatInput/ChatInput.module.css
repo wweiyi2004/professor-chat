@@ -37,8 +37,47 @@
 }
 
 .attachments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  max-height: min(160px, 22dvh);
+  overflow: auto;
   margin-bottom: 2px;
 }
+.attachment {
+  position: relative;
+  width: 76px;
+  height: 76px;
+  overflow: hidden;
+  border-radius: var(--radius-sm);
+  background: var(--surface-subtle);
+}
+.attachment img { width: 100%; height: 100%; object-fit: cover; }
+.remove, .failed {
+  position: absolute;
+  border: 0;
+  cursor: pointer;
+}
+.remove {
+  inset: 0 0 auto auto;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 0 0 0 var(--radius-sm);
+  color: var(--ink);
+  background: var(--surface);
+}
+.failed, .uploading {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  align-content: end;
+  color: var(--ink);
+  background: color-mix(in srgb, var(--surface) 75%, transparent);
+  font-size: 11px;
+}
+.failedStatic, .uploading { pointer-events: none; }
 
 .textarea {
   display: block;
@@ -203,13 +242,6 @@
   cursor: default;
 }
 
-.footnote {
-  margin-top: 7px;
-  text-align: center;
-  font-size: 11.5px;
-  color: var(--ink-muted);
-}
-
 @media (max-width: 600px) {
   .wrap {
     width: calc(100% - 24px);
@@ -287,10 +319,19 @@
   white-space: nowrap;
 }
 
-.composerMeta { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
-.composerMeta .footnote { margin: 0; text-align: right; }
-.instructionChip { border: 0; background: transparent; color: var(--ink-secondary); cursor: pointer; min-width: 0; max-width: 60%; padding: 4px 6px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 12px; }
-.instructionChip svg { vertical-align: middle; }
+.desktopTool {
+  display: inline-grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--ink-secondary);
+  cursor: pointer;
+}
+.desktopTool:hover { background: var(--hover); }
 .instructionFields { display: grid; gap: 12px; }
 .instructionFields p { white-space: pre-wrap; overflow-wrap: anywhere; }
 .instructionFields textarea { display: block; width: 100%; margin-top: 6px; padding: 8px; color: var(--ink); background: var(--surface); border: 1px solid var(--line-strong); border-radius: 8px; font: inherit; }
@@ -298,30 +339,21 @@
 .quoteDraft { display: flex; align-items: center; justify-content: space-between; gap: 8px; background: var(--surface-sunken); padding-left: 8px; }
 .quoteDraft span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .quoteDraft button { background: transparent; border: 0; color: inherit; cursor: pointer; min-width: 40px; min-height: 40px; }
-@media (max-width: 600px) {
-  .instructionChip { min-height: 40px; }
-}
-
-.composerBarMobile,
-.composerBarMobile .composerRight {
-  gap: 2px;
-}
-
 .mobileControls {
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: 8px;
+  min-width: 0;
 }
 
-.mobileControls > button,
+.mobileControls button,
 .composerBarMobile .composerRight button {
   flex: none;
   min-width: 44px;
   min-height: 44px;
 }
 
-.mobileThinking,
-.mobileToolsButton {
+.mobileThinking {
   gap: 4px;
   justify-content: center;
   padding-inline: 6px;
@@ -331,21 +363,14 @@
   min-width: 76px;
 }
 
-.mobileToolsButton {
-  display: none;
-}
-
-.mobileControlsWithImage .mobileDirect {
-  display: none;
-}
-
-.mobileControlsWithImage .mobileToolsButton {
-  display: inline-flex;
-}
-
-@container composer (max-width: 330px) {
-  .mobileControls .mobileDirect { display: none; }
-  .mobileControls .mobileToolsButton { display: inline-flex; }
+.voiceMeter {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-inline: 8px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-secondary);
 }
 
 .mobilePanel {
@@ -393,3 +418,41 @@
 .mobileCheck {
   margin-inline-start: auto;
 }
+
+.attachmentChoices {
+  display: grid;
+  grid-auto-columns: 1fr;
+  grid-auto-flow: column;
+  gap: 8px;
+  margin-block-end: 8px;
+}
+.attachmentChoices button, .galleryItem, .galleryPages button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface-subtle);
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+}
+.attachmentChoices svg { color: var(--accent); }
+.gallery {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-block-end: 10px;
+}
+.galleryItem {
+  min-width: 0;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 0 0 4px;
+  font-size: 11px;
+}
+.galleryItem img { width: 100%; aspect-ratio: 1; object-fit: cover; }
+.galleryItem span { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.galleryPages { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; }
